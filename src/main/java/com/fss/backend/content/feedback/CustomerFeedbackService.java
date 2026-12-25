@@ -4,6 +4,9 @@ import com.fss.backend.common.ErrorCode;
 import com.fss.backend.common.PageResult;
 import com.fss.backend.file.FileReferenceService;
 import com.fss.backend.shared.ecommerce.EcommerceSupport;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
+import com.fss.backend.shared.ordering.SortOrderService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,12 +19,14 @@ public class CustomerFeedbackService {
     private final CustomerFeedbackRepository repository;
     private final EcommerceSupport support;
     private final FileReferenceService fileReferenceService;
+    private final SortOrderService sortOrders;
 
     public CustomerFeedbackService(CustomerFeedbackRepository repository, EcommerceSupport support,
-                                   FileReferenceService fileReferenceService) {
+                                   FileReferenceService fileReferenceService, SortOrderService sortOrders) {
         this.repository = repository;
         this.support = support;
         this.fileReferenceService = fileReferenceService;
+        this.sortOrders = sortOrders;
     }
 
     public PageResult<CustomerFeedback> listPublic(int page, int limit) {
@@ -48,7 +53,8 @@ public class CustomerFeedbackService {
         UUID id = UUID.randomUUID();
         support.activateFile(request.fileId());
         repository.insert(id, request.fileId(), support.trimToNull(request.customerName()),
-                support.trimToNull(request.description()), support.nz(request.sortOrder()),
+                support.trimToNull(request.description()),
+                sortOrders.forCreate(CustomerFeedbackRepository.ORDERING, request.sortOrder()),
                 support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE), support.adminId());
         return id;
     }
@@ -58,7 +64,7 @@ public class CustomerFeedbackService {
         CustomerFeedback existing = require(id);
         support.activateFile(request.fileId());
         repository.update(id, request.fileId(), support.trimToNull(request.customerName()),
-                support.trimToNull(request.description()), support.nz(request.sortOrder()),
+                support.trimToNull(request.description()), request.sortOrder(),
                 support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE), support.adminId());
         if (!Objects.equals(existing.fileId(), request.fileId())) fileReferenceService.releaseFile(existing.fileId());
     }
@@ -68,6 +74,11 @@ public class CustomerFeedbackService {
         CustomerFeedback existing = require(id);
         repository.softDelete(id, support.adminId());
         fileReferenceService.releaseFile(existing.fileId());
+    }
+
+    public PositionResult move(UUID id, PositionRequest request) {
+        return sortOrders.move(CustomerFeedbackRepository.ORDERING, id, request, ErrorCode.CUSTOMER_FEEDBACK_NOT_FOUND,
+                "Customer feedback not found");
     }
 
     private CustomerFeedback require(UUID id) {

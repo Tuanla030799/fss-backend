@@ -2,6 +2,8 @@ package com.fss.backend.content.banner;
 
 import com.fss.backend.common.ApiResponse;
 import com.fss.backend.common.PageResult;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -41,6 +43,11 @@ public class BannerController {
     public ApiResponse<Void> updateBanner(@PathVariable UUID id, @Valid @RequestBody LandingBannerRequest body) {
         service.updateBanner(id, body);
         return ApiResponse.ok("Updated", null);
+    }
+
+    @PutMapping("/admin/landing-banners/{id}/position")
+    public ApiResponse<PositionResult> moveBanner(@PathVariable UUID id, @RequestBody PositionRequest body) {
+        return ApiResponse.ok("Updated", service.moveBanner(id, body));
     }
 
     @DeleteMapping("/admin/landing-banners/{id}")

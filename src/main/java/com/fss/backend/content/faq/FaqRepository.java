@@ -1,5 +1,6 @@
 package com.fss.backend.content.faq;
 
+import com.fss.backend.shared.ordering.SortableList;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -19,6 +20,10 @@ import static com.fss.backend.shared.mongo.MongoValues.odt;
 
 @Repository
 public class FaqRepository {
+    /** Order of the FAQ lists; drag-and-drop positions are computed in this same order. */
+    public static final SortableList ORDERING = SortableList.live(FaqDocument.class,
+            Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.asc("createdAt"), Sort.Order.asc("_id")));
+
     private final MongoTemplate mongo;
 
     public FaqRepository(MongoTemplate mongo) {
@@ -26,9 +31,7 @@ public class FaqRepository {
     }
 
     public List<Faq> listFaqs(boolean publicOnly, String status, String keyword, int limit, int offset) {
-        Query query = Query.query(filter(publicOnly, status, keyword))
-                .with(Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.asc("createdAt"), Sort.Order.asc("_id")))
-                .skip(offset).limit(limit);
+        Query query = Query.query(filter(publicOnly, status, keyword)).with(ORDERING.sort()).skip(offset).limit(limit);
         return mongo.find(query, FaqDocument.class).stream().map(FaqRepository::toFaq).toList();
     }
 
@@ -48,11 +51,14 @@ public class FaqRepository {
                 false, null));
     }
 
-    public void updateFaq(UUID id, String question, String answerHtml, List<String> htmlFilePaths, int sortOrder,
+    /** A null {@code sortOrder} keeps the FAQ's current position. */
+    public void updateFaq(UUID id, String question, String answerHtml, List<String> htmlFilePaths, Integer sortOrder,
                           String status, UUID adminId) {
-        mongo.updateFirst(Query.query(live().and("_id").is(id)), new Update().set("question", question)
-                .set("answerHtml", answerHtml).set("htmlFilePaths", htmlFilePaths).set("sortOrder", sortOrder)
-                .set("status", status).set("updatedBy", adminId).set("updatedAt", Instant.now()), FaqDocument.class);
+        Update update = new Update().set("question", question)
+                .set("answerHtml", answerHtml).set("htmlFilePaths", htmlFilePaths)
+                .set("status", status).set("updatedBy", adminId).set("updatedAt", Instant.now());
+        if (sortOrder != null) update.set("sortOrder", sortOrder);
+        mongo.updateFirst(Query.query(live().and("_id").is(id)), update, FaqDocument.class);
     }
 
     public void softDeleteFaq(UUID id, UUID adminId) {

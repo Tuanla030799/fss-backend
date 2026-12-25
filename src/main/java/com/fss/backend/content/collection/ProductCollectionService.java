@@ -8,6 +8,9 @@ import com.fss.backend.content.html.HtmlContentImageUsageService;
 import com.fss.backend.content.html.HtmlSanitizerService;
 import com.fss.backend.file.FileReferenceService;
 import com.fss.backend.shared.ecommerce.EcommerceSupport;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
+import com.fss.backend.shared.ordering.SortOrderService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,17 +25,19 @@ public class ProductCollectionService {
     private final HtmlSanitizerService htmlSanitizerService;
     private final HtmlContentImageUsageService htmlContentImageUsageService;
     private final FileReferenceService fileReferenceService;
+    private final SortOrderService sortOrders;
 
     public ProductCollectionService(ProductCollectionRepository repository, ProductRepository productRepository, EcommerceSupport support,
                                     HtmlSanitizerService htmlSanitizerService,
                                     HtmlContentImageUsageService htmlContentImageUsageService,
-                                    FileReferenceService fileReferenceService) {
+                                    FileReferenceService fileReferenceService, SortOrderService sortOrders) {
         this.repository = repository;
         this.productRepository = productRepository;
         this.support = support;
         this.htmlSanitizerService = htmlSanitizerService;
         this.htmlContentImageUsageService = htmlContentImageUsageService;
         this.fileReferenceService = fileReferenceService;
+        this.sortOrders = sortOrders;
     }
 
     public PageResult<ProductCollection> listPublicCollections(String keyword, int page, int limit) {
@@ -67,7 +72,8 @@ public class ProductCollectionService {
         repository.insertCollection(id, request.name().trim(), uniqueSlug(request.slug(), request.name(), null),
                 excerpt, descriptionHtml, htmlContentImageUsageService.filePathList(descriptionHtml), request.fileId(),
                 support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE),
-                support.nz(request.sortOrder()), members(request.products()), support.adminId());
+                sortOrders.forCreate(ProductCollectionRepository.ORDERING, request.sortOrder()),
+                members(request.products()), support.adminId());
         htmlContentImageUsageService.activateImages(descriptionHtml);
         return id;
     }
@@ -82,10 +88,15 @@ public class ProductCollectionService {
         repository.updateCollection(id, request.name().trim(), uniqueSlug(request.slug(), request.name(), id),
                 excerpt, descriptionHtml, htmlContentImageUsageService.filePathList(descriptionHtml), request.fileId(),
                 support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE),
-                support.nz(request.sortOrder()), members(request.products()), support.adminId());
+                request.sortOrder(), members(request.products()), support.adminId());
         htmlContentImageUsageService.activateImages(descriptionHtml);
         fileReferenceService.releaseFile(existing.fileId());
         fileReferenceService.releaseRemovedHtmlImages(existing.descriptionHtml(), descriptionHtml);
+    }
+
+    public PositionResult moveCollection(UUID id, PositionRequest request) {
+        return sortOrders.move(ProductCollectionRepository.ORDERING, id, request, ErrorCode.COLLECTION_NOT_FOUND,
+                "Collection not found");
     }
 
     @Transactional

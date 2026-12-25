@@ -2,6 +2,7 @@ package com.fss.backend.catalog.brand;
 
 import com.fss.backend.file.FileAssetRepository;
 import com.fss.backend.shared.mongo.MongoValues;
+import com.fss.backend.shared.ordering.SortableList;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -25,6 +26,10 @@ import static com.fss.backend.shared.mongo.MongoValues.live;
 
 @Repository
 public class BrandRepository {
+    /** Order of the brand lists; drag-and-drop positions are computed in this same order. */
+    public static final SortableList ORDERING = SortableList.live(BrandDocument.class,
+            Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"), Sort.Order.desc("_id")));
+
     private final MongoTemplate mongo;
     private final FileAssetRepository files;
 
@@ -35,9 +40,7 @@ public class BrandRepository {
 
     /** Returns brands with {@code imageUrl}/{@code sizeGuideImageUrl} holding the stored file path (service builds URLs). */
     public List<Brand> listBrands(String status, String keyword, int limit, int offset) {
-        Query query = Query.query(filter(status, keyword))
-                .with(Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"), Sort.Order.desc("_id")))
-                .skip(offset).limit(limit);
+        Query query = Query.query(filter(status, keyword)).with(ORDERING.sort()).skip(offset).limit(limit);
         return toBrands(mongo.find(query, BrandDocument.class));
     }
 
@@ -82,11 +85,14 @@ public class BrandRepository {
                 now, now, false, null));
     }
 
+    /** A null {@code sortOrder} keeps the brand's current position. */
     public void updateBrand(UUID id, String name, String slug, String description, UUID fileId, UUID fileSizeId,
                             String status, Integer sortOrder, UUID adminId) {
-        mongo.updateFirst(Query.query(live().and("_id").is(id)), new Update().set("name", name).set("slug", slug)
+        Update update = new Update().set("name", name).set("slug", slug)
                 .set("description", description).set("fileId", fileId).set("fileSizeId", fileSizeId).set("status", status)
-                .set("sortOrder", sortOrder).set("updatedBy", adminId).set("updatedAt", Instant.now()), BrandDocument.class);
+                .set("updatedBy", adminId).set("updatedAt", Instant.now());
+        if (sortOrder != null) update.set("sortOrder", sortOrder);
+        mongo.updateFirst(Query.query(live().and("_id").is(id)), update, BrandDocument.class);
     }
 
     public void softDeleteBrand(UUID id, UUID adminId) {

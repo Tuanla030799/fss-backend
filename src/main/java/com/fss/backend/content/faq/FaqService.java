@@ -6,6 +6,9 @@ import com.fss.backend.content.html.HtmlContentImageUsageService;
 import com.fss.backend.content.html.HtmlSanitizerService;
 import com.fss.backend.file.FileReferenceService;
 import com.fss.backend.shared.ecommerce.EcommerceSupport;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
+import com.fss.backend.shared.ordering.SortOrderService;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.springframework.stereotype.Service;
@@ -21,15 +24,17 @@ public class FaqService {
     private final HtmlSanitizerService htmlSanitizerService;
     private final HtmlContentImageUsageService htmlContentImageUsageService;
     private final FileReferenceService fileReferenceService;
+    private final SortOrderService sortOrders;
 
     public FaqService(FaqRepository repository, EcommerceSupport support, HtmlSanitizerService htmlSanitizerService,
                       HtmlContentImageUsageService htmlContentImageUsageService,
-                      FileReferenceService fileReferenceService) {
+                      FileReferenceService fileReferenceService, SortOrderService sortOrders) {
         this.repository = repository;
         this.support = support;
         this.htmlSanitizerService = htmlSanitizerService;
         this.htmlContentImageUsageService = htmlContentImageUsageService;
         this.fileReferenceService = fileReferenceService;
+        this.sortOrders = sortOrders;
     }
 
     public PageResult<Faq> listPublicFaqs(int page, int limit) {
@@ -56,8 +61,8 @@ public class FaqService {
         UUID id = UUID.randomUUID();
         String answer = sanitizedAnswer(request.answerHtml());
         repository.insertFaq(id, request.question().trim(), answer, htmlContentImageUsageService.filePathList(answer),
-                support.nz(request.sortOrder()), support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE),
-                support.adminId());
+                sortOrders.forCreate(FaqRepository.ORDERING, request.sortOrder()),
+                support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE), support.adminId());
         htmlContentImageUsageService.activateImages(answer);
         return id;
     }
@@ -67,7 +72,7 @@ public class FaqService {
         Faq existing = requireFaq(id);
         String answer = sanitizedAnswer(request.answerHtml());
         repository.updateFaq(id, request.question().trim(), answer, htmlContentImageUsageService.filePathList(answer),
-                support.nz(request.sortOrder()), support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE),
+                request.sortOrder(), support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE),
                 support.adminId());
         htmlContentImageUsageService.activateImages(answer);
         fileReferenceService.releaseRemovedHtmlImages(existing.answerHtml(), answer);
@@ -78,6 +83,10 @@ public class FaqService {
         Faq existing = requireFaq(id);
         repository.softDeleteFaq(id, support.adminId());
         fileReferenceService.releaseRemovedHtmlImages(existing.answerHtml(), null);
+    }
+
+    public PositionResult moveFaq(UUID id, PositionRequest request) {
+        return sortOrders.move(FaqRepository.ORDERING, id, request, ErrorCode.FAQ_NOT_FOUND, "FAQ not found");
     }
 
     private Faq requireFaq(UUID id) {

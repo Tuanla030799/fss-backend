@@ -2,6 +2,8 @@ package com.fss.backend.catalog.brand;
 
 import com.fss.backend.common.ApiResponse;
 import com.fss.backend.common.PageResult;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -53,6 +55,11 @@ public class BrandController {
     public ApiResponse<Void> updateBrand(@PathVariable UUID id, @Valid @RequestBody BrandRequest body) {
         service.updateBrand(id, body);
         return ApiResponse.ok("Updated", null);
+    }
+
+    @PutMapping("/admin/brands/{id}/position")
+    public ApiResponse<PositionResult> moveBrand(@PathVariable UUID id, @RequestBody PositionRequest body) {
+        return ApiResponse.ok("Updated", service.moveBrand(id, body));
     }
 
     @DeleteMapping("/admin/brands/{id}")

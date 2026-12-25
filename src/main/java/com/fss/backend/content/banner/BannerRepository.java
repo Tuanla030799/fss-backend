@@ -1,6 +1,7 @@
 package com.fss.backend.content.banner;
 
 import com.fss.backend.file.FileAssetRepository;
+import com.fss.backend.shared.ordering.SortableList;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -23,6 +24,10 @@ import static com.fss.backend.shared.mongo.MongoValues.odt;
 
 @Repository
 public class BannerRepository {
+    /** Order of the banner lists; drag-and-drop positions are computed in this same order. */
+    public static final SortableList ORDERING = SortableList.live(BannerDocument.class,
+            Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"), Sort.Order.desc("_id")));
+
     private final MongoTemplate mongo;
     private final FileAssetRepository files;
 
@@ -32,9 +37,7 @@ public class BannerRepository {
     }
 
     public List<LandingBanner> listBanners(boolean publicOnly, String status, int limit, int offset) {
-        Query query = Query.query(filter(publicOnly, status))
-                .with(Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"), Sort.Order.desc("_id")))
-                .skip(offset).limit(limit);
+        Query query = Query.query(filter(publicOnly, status)).with(ORDERING.sort()).skip(offset).limit(limit);
         return toBanners(mongo.find(query, BannerDocument.class));
     }
 
@@ -55,14 +58,17 @@ public class BannerRepository {
                 instant(startsAt), instant(endsAt), adminId, adminId, now, now, false, null));
     }
 
+    /** A null {@code sortOrder} keeps the banner's current position. */
     public void updateBanner(UUID id, String title, String subtitle, String linkUrl, String pdfUrl, UUID fileId,
                              UUID mobileFileId, String status, Integer sortOrder, OffsetDateTime startsAt,
                              OffsetDateTime endsAt, UUID adminId) {
-        mongo.updateFirst(Query.query(live().and("_id").is(id)), new Update().set("title", title).set("subtitle", subtitle)
+        Update update = new Update().set("title", title).set("subtitle", subtitle)
                 .set("linkUrl", linkUrl).set("pdfUrl", pdfUrl).set("fileId", fileId).set("mobileFileId", mobileFileId)
-                .set("status", status).set("sortOrder", sortOrder)
+                .set("status", status)
                 .set("startsAt", instant(startsAt)).set("endsAt", instant(endsAt)).set("updatedBy", adminId)
-                .set("updatedAt", Instant.now()), BannerDocument.class);
+                .set("updatedAt", Instant.now());
+        if (sortOrder != null) update.set("sortOrder", sortOrder);
+        mongo.updateFirst(Query.query(live().and("_id").is(id)), update, BannerDocument.class);
     }
 
     public void softDeleteBanner(UUID id, UUID adminId) {

@@ -1,6 +1,7 @@
 package com.fss.backend.content.feedback;
 
 import com.fss.backend.file.FileAssetRepository;
+import com.fss.backend.shared.ordering.SortableList;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -22,6 +23,10 @@ import static com.fss.backend.shared.mongo.MongoValues.odt;
 /** Returned {@code imageUrl} fields contain stored file paths; the service turns them into public URLs. */
 @Repository
 public class CustomerFeedbackRepository {
+    /** Order of the feedback lists; drag-and-drop positions are computed in this same order. */
+    public static final SortableList ORDERING = SortableList.live(CustomerFeedbackDocument.class,
+            Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"), Sort.Order.desc("_id")));
+
     private final MongoTemplate mongo;
     private final FileAssetRepository files;
 
@@ -31,9 +36,7 @@ public class CustomerFeedbackRepository {
     }
 
     public List<CustomerFeedback> list(boolean publicOnly, String status, int limit, int offset) {
-        Query query = Query.query(filter(publicOnly, status))
-                .with(Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"), Sort.Order.desc("_id")))
-                .skip(offset).limit(limit);
+        Query query = Query.query(filter(publicOnly, status)).with(ORDERING.sort()).skip(offset).limit(limit);
         return toFeedbacks(mongo.find(query, CustomerFeedbackDocument.class));
     }
 
@@ -53,12 +56,14 @@ public class CustomerFeedbackRepository {
                 adminId, now, now, false, null));
     }
 
-    public void update(UUID id, UUID fileId, String customerName, String description, int sortOrder, String status,
+    /** A null {@code sortOrder} keeps the feedback's current position. */
+    public void update(UUID id, UUID fileId, String customerName, String description, Integer sortOrder, String status,
                        UUID adminId) {
-        mongo.updateFirst(Query.query(live().and("_id").is(id)), new Update().set("fileId", fileId)
-                .set("customerName", customerName).set("description", description).set("sortOrder", sortOrder)
-                .set("status", status).set("updatedBy", adminId).set("updatedAt", Instant.now()),
-                CustomerFeedbackDocument.class);
+        Update update = new Update().set("fileId", fileId)
+                .set("customerName", customerName).set("description", description)
+                .set("status", status).set("updatedBy", adminId).set("updatedAt", Instant.now());
+        if (sortOrder != null) update.set("sortOrder", sortOrder);
+        mongo.updateFirst(Query.query(live().and("_id").is(id)), update, CustomerFeedbackDocument.class);
     }
 
     public void softDelete(UUID id, UUID adminId) {

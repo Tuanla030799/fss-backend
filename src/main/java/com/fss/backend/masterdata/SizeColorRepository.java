@@ -1,6 +1,7 @@
 package com.fss.backend.masterdata;
 
 import com.fss.backend.shared.mongo.MongoValues;
+import com.fss.backend.shared.ordering.SortableList;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -23,6 +24,13 @@ import static com.fss.backend.shared.mongo.MongoValues.live;
 
 @Repository
 public class SizeColorRepository {
+    /** Order of the size list; drag-and-drop positions are computed in this same order. */
+    public static final SortableList SIZE_ORDERING = SortableList.live(SizeDocument.class,
+            Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.asc("value"), Sort.Order.asc("_id")));
+    /** Order of the color list; drag-and-drop positions are computed in this same order. */
+    public static final SortableList COLOR_ORDERING = SortableList.live(ColorDocument.class,
+            Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.asc("name"), Sort.Order.asc("_id")));
+
     private final MongoTemplate mongo;
 
     public SizeColorRepository(MongoTemplate mongo) {
@@ -30,8 +38,7 @@ public class SizeColorRepository {
     }
 
     public List<SizeOption> listSizes(String status, String keyword, int limit, int offset) {
-        Query query = Query.query(filter(status, keyword, "value", "label"))
-                .with(Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.asc("value"), Sort.Order.asc("_id")))
+        Query query = Query.query(filter(status, keyword, "value", "label")).with(SIZE_ORDERING.sort())
                 .skip(offset).limit(limit);
         return mongo.find(query, SizeDocument.class).stream().map(SizeDocument::toOption).toList();
     }
@@ -74,10 +81,13 @@ public class SizeColorRepository {
                 now, now, false, null));
     }
 
+    /** A null {@code sortOrder} keeps the size's current position. */
     public void updateSize(UUID id, String value, String label, String status, Integer sortOrder, UUID adminId) {
-        mongo.updateFirst(Query.query(live().and("_id").is(id)), new Update().set("value", value)
+        Update update = new Update().set("value", value)
                 .set("valueKey", MongoValues.lower(value)).set("label", label).set("status", status)
-                .set("sortOrder", sortOrder).set("updatedBy", adminId).set("updatedAt", Instant.now()), SizeDocument.class);
+                .set("updatedBy", adminId).set("updatedAt", Instant.now());
+        if (sortOrder != null) update.set("sortOrder", sortOrder);
+        mongo.updateFirst(Query.query(live().and("_id").is(id)), update, SizeDocument.class);
     }
 
     public void softDeleteSize(UUID id, UUID adminId) {
@@ -85,8 +95,7 @@ public class SizeColorRepository {
     }
 
     public List<ColorOption> listColors(String status, String keyword, int limit, int offset) {
-        Query query = Query.query(filter(status, keyword, "name", "colorCode"))
-                .with(Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.asc("name"), Sort.Order.asc("_id")))
+        Query query = Query.query(filter(status, keyword, "name", "colorCode")).with(COLOR_ORDERING.sort())
                 .skip(offset).limit(limit);
         return mongo.find(query, ColorDocument.class).stream().map(ColorDocument::toOption).toList();
     }
@@ -133,10 +142,13 @@ public class SizeColorRepository {
                 now, now, false, null));
     }
 
+    /** A null {@code sortOrder} keeps the color's current position. */
     public void updateColor(UUID id, String name, String colorCode, String status, Integer sortOrder, UUID adminId) {
-        mongo.updateFirst(Query.query(live().and("_id").is(id)), new Update().set("name", name)
+        Update update = new Update().set("name", name)
                 .set("nameKey", MongoValues.lower(name)).set("colorCode", colorCode).set("status", status)
-                .set("sortOrder", sortOrder).set("updatedBy", adminId).set("updatedAt", Instant.now()), ColorDocument.class);
+                .set("updatedBy", adminId).set("updatedAt", Instant.now());
+        if (sortOrder != null) update.set("sortOrder", sortOrder);
+        mongo.updateFirst(Query.query(live().and("_id").is(id)), update, ColorDocument.class);
     }
 
     public void softDeleteColor(UUID id, UUID adminId) {

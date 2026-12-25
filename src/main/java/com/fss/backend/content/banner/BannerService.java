@@ -4,6 +4,9 @@ import com.fss.backend.common.ErrorCode;
 import com.fss.backend.common.PageResult;
 import com.fss.backend.file.FileReferenceService;
 import com.fss.backend.shared.ecommerce.EcommerceSupport;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
+import com.fss.backend.shared.ordering.SortOrderService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,11 +19,14 @@ public class BannerService {
     private final BannerRepository repository;
     private final EcommerceSupport support;
     private final FileReferenceService fileReferenceService;
+    private final SortOrderService sortOrders;
 
-    public BannerService(BannerRepository repository, EcommerceSupport support, FileReferenceService fileReferenceService) {
+    public BannerService(BannerRepository repository, EcommerceSupport support, FileReferenceService fileReferenceService,
+                         SortOrderService sortOrders) {
         this.repository = repository;
         this.support = support;
         this.fileReferenceService = fileReferenceService;
+        this.sortOrders = sortOrders;
     }
 
     public PageResult<LandingBanner> listPublicBanners(int page, int limit) {
@@ -46,7 +52,8 @@ public class BannerService {
         repository.insertBanner(id, request.title(), request.subtitle(), support.trimToNull(request.linkUrl()),
                 support.trimToNull(request.pdfUrl()), request.fileId(),
                 request.mobileFileId(), support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE),
-                support.nz(request.sortOrder()), request.startsAt(), request.endsAt(), support.adminId());
+                sortOrders.forCreate(BannerRepository.ORDERING, request.sortOrder()), request.startsAt(), request.endsAt(),
+                support.adminId());
         return id;
     }
 
@@ -59,8 +66,12 @@ public class BannerService {
         repository.updateBanner(id, request.title(), request.subtitle(), support.trimToNull(request.linkUrl()),
                 support.trimToNull(request.pdfUrl()), request.fileId(),
                 request.mobileFileId(), support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE),
-                support.nz(request.sortOrder()), request.startsAt(), request.endsAt(), support.adminId());
+                request.sortOrder(), request.startsAt(), request.endsAt(), support.adminId());
         fileReferenceService.releaseFiles(Arrays.asList(existing.fileId(), existing.mobileFileId()));
+    }
+
+    public PositionResult moveBanner(UUID id, PositionRequest request) {
+        return sortOrders.move(BannerRepository.ORDERING, id, request, ErrorCode.BANNER_NOT_FOUND, "Banner not found");
     }
 
     @Transactional

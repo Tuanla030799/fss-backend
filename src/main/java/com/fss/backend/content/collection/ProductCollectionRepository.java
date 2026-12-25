@@ -4,6 +4,7 @@ import com.fss.backend.catalog.product.ProductDocument;
 import com.fss.backend.catalog.product.ProductRepository;
 import com.fss.backend.catalog.product.ProductSummary;
 import com.fss.backend.file.FileAssetRepository;
+import com.fss.backend.shared.ordering.SortableList;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -28,6 +29,10 @@ import static com.fss.backend.shared.mongo.MongoValues.odt;
 
 @Repository
 public class ProductCollectionRepository {
+    /** Order of the collection lists; drag-and-drop positions are computed in this same order. */
+    public static final SortableList ORDERING = SortableList.live(CollectionDocument.class,
+            Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"), Sort.Order.desc("_id")));
+
     private final MongoTemplate mongo;
     private final FileAssetRepository files;
     private final ProductRepository products;
@@ -39,9 +44,7 @@ public class ProductCollectionRepository {
     }
 
     public List<ProductCollection> listCollections(boolean publicOnly, String status, String keyword, int limit, int offset) {
-        Query query = Query.query(filter(publicOnly, status, keyword))
-                .with(Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"), Sort.Order.desc("_id")))
-                .skip(offset).limit(limit);
+        Query query = Query.query(filter(publicOnly, status, keyword)).with(ORDERING.sort()).skip(offset).limit(limit);
         return toCollections(mongo.find(query, CollectionDocument.class));
     }
 
@@ -75,13 +78,16 @@ public class ProductCollectionRepository {
                 members, adminId, adminId, now, now, false, null));
     }
 
+    /** A null {@code sortOrder} keeps the collection's current position. */
     public void updateCollection(UUID id, String name, String slug, String excerpt, String descriptionHtml,
                                  List<String> htmlFilePaths, UUID fileId, String status, Integer sortOrder,
                                  List<CollectionDocument.Member> members, UUID adminId) {
-        mongo.updateFirst(Query.query(live().and("_id").is(id)), new Update().set("name", name).set("slug", slug)
+        Update update = new Update().set("name", name).set("slug", slug)
                 .set("excerpt", excerpt).set("descriptionHtml", descriptionHtml).set("htmlFilePaths", htmlFilePaths)
-                .set("fileId", fileId).set("status", status).set("sortOrder", sortOrder).set("products", members)
-                .set("updatedBy", adminId).set("updatedAt", Instant.now()), CollectionDocument.class);
+                .set("fileId", fileId).set("status", status).set("products", members)
+                .set("updatedBy", adminId).set("updatedAt", Instant.now());
+        if (sortOrder != null) update.set("sortOrder", sortOrder);
+        mongo.updateFirst(Query.query(live().and("_id").is(id)), update, CollectionDocument.class);
     }
 
     public void softDeleteCollection(UUID id, UUID adminId) {

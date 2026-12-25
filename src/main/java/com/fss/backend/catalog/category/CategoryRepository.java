@@ -1,5 +1,6 @@
 package com.fss.backend.catalog.category;
 
+import com.fss.backend.shared.ordering.SortableList;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -21,6 +22,13 @@ import static com.fss.backend.shared.mongo.MongoValues.live;
 
 @Repository
 public class CategoryRepository {
+    /**
+     * Order of the category lists; drag-and-drop positions are computed in this same order. Categories are one flat
+     * list: the list endpoints sort every category by one global {@code sortOrder}, whatever its {@code parentId}.
+     */
+    public static final SortableList ORDERING = SortableList.live(CategoryDocument.class,
+            Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"), Sort.Order.desc("_id")));
+
     private final MongoTemplate mongo;
 
     public CategoryRepository(MongoTemplate mongo) {
@@ -28,9 +36,7 @@ public class CategoryRepository {
     }
 
     public List<Category> listCategories(String status, String keyword, int limit, int offset) {
-        Query query = Query.query(filter(status, keyword))
-                .with(Sort.by(Sort.Order.asc("sortOrder"), Sort.Order.desc("createdAt"), Sort.Order.desc("_id")))
-                .skip(offset).limit(limit);
+        Query query = Query.query(filter(status, keyword)).with(ORDERING.sort()).skip(offset).limit(limit);
         return mongo.find(query, CategoryDocument.class).stream().map(CategoryDocument::toCategory).toList();
     }
 
@@ -77,11 +83,14 @@ public class CategoryRepository {
                 now, now, false, null));
     }
 
+    /** A null {@code sortOrder} keeps the category's current position. */
     public void updateCategory(UUID id, UUID parentId, String name, String slug, String description, String status,
                                Integer sortOrder, UUID adminId) {
-        mongo.updateFirst(Query.query(live().and("_id").is(id)), new Update().set("parentId", parentId).set("name", name)
-                .set("slug", slug).set("description", description).set("status", status).set("sortOrder", sortOrder)
-                .set("updatedBy", adminId).set("updatedAt", Instant.now()), CategoryDocument.class);
+        Update update = new Update().set("parentId", parentId).set("name", name)
+                .set("slug", slug).set("description", description).set("status", status)
+                .set("updatedBy", adminId).set("updatedAt", Instant.now());
+        if (sortOrder != null) update.set("sortOrder", sortOrder);
+        mongo.updateFirst(Query.query(live().and("_id").is(id)), update, CategoryDocument.class);
     }
 
     public void softDeleteCategory(UUID id, UUID adminId) {

@@ -2,6 +2,8 @@ package com.fss.backend.content.collection;
 
 import com.fss.backend.common.ApiResponse;
 import com.fss.backend.common.PageResult;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -55,6 +57,11 @@ public class ProductCollectionController {
     public ApiResponse<Void> updateCollection(@PathVariable UUID id, @Valid @RequestBody ProductCollectionRequest body) {
         service.updateCollection(id, body);
         return ApiResponse.ok("Updated", null);
+    }
+
+    @PutMapping("/admin/collections/{id}/position")
+    public ApiResponse<PositionResult> moveCollection(@PathVariable UUID id, @RequestBody PositionRequest body) {
+        return ApiResponse.ok("Updated", service.moveCollection(id, body));
     }
 
     @DeleteMapping("/admin/collections/{id}")

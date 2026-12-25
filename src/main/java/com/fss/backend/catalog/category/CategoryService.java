@@ -3,6 +3,9 @@ package com.fss.backend.catalog.category;
 import com.fss.backend.common.ErrorCode;
 import com.fss.backend.common.PageResult;
 import com.fss.backend.shared.ecommerce.EcommerceSupport;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
+import com.fss.backend.shared.ordering.SortOrderService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,10 +16,12 @@ import java.util.UUID;
 public class CategoryService {
     private final CategoryRepository repository;
     private final EcommerceSupport support;
+    private final SortOrderService sortOrders;
 
-    public CategoryService(CategoryRepository repository, EcommerceSupport support) {
+    public CategoryService(CategoryRepository repository, EcommerceSupport support, SortOrderService sortOrders) {
         this.repository = repository;
         this.support = support;
+        this.sortOrders = sortOrders;
     }
 
     public PageResult<Category> listPublicCategories(int page, int limit) {
@@ -37,7 +42,8 @@ public class CategoryService {
         UUID id = UUID.randomUUID();
         String slug = uniqueSlug(request.slug(), request.name(), null);
         repository.insertCategory(id, request.parentId(), request.name().trim(), slug, request.description(),
-                support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE), support.nz(request.sortOrder()), support.adminId());
+                support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE),
+                sortOrders.forCreate(CategoryRepository.ORDERING, request.sortOrder()), support.adminId());
         return id;
     }
 
@@ -46,7 +52,11 @@ public class CategoryService {
         support.requireFound(repository.findCategoryById(id) != null, ErrorCode.CATEGORY_NOT_FOUND, "Category not found");
         String slug = uniqueSlug(request.slug(), request.name(), id);
         repository.updateCategory(id, request.parentId(), request.name().trim(), slug, request.description(),
-                support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE), support.nz(request.sortOrder()), support.adminId());
+                support.normalizeStatusDefault(request.status(), EcommerceSupport.ACTIVE), request.sortOrder(), support.adminId());
+    }
+
+    public PositionResult moveCategory(UUID id, PositionRequest request) {
+        return sortOrders.move(CategoryRepository.ORDERING, id, request, ErrorCode.CATEGORY_NOT_FOUND, "Category not found");
     }
 
     @Transactional

@@ -2,6 +2,8 @@ package com.fss.backend.content.faq;
 
 import com.fss.backend.common.ApiResponse;
 import com.fss.backend.common.PageResult;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -47,6 +49,11 @@ public class FaqController {
     public ApiResponse<Void> updateFaq(@PathVariable UUID id, @Valid @RequestBody FaqRequest body) {
         service.updateFaq(id, body);
         return ApiResponse.ok("Updated", null);
+    }
+
+    @PutMapping("/admin/faqs/{id}/position")
+    public ApiResponse<PositionResult> moveFaq(@PathVariable UUID id, @RequestBody PositionRequest body) {
+        return ApiResponse.ok("Updated", service.moveFaq(id, body));
     }
 
     @DeleteMapping("/admin/faqs/{id}")

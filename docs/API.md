@@ -257,11 +257,12 @@ Các trang tĩnh do admin soạn. Danh sách khoá cố định:
 | `GET /admin/faqs/{id}` | |
 | `POST /admin/faqs` | Body `{ question, answerHtml, sortOrder, status }`. Trả `{ "id": "…" }`. |
 | `PUT /admin/faqs/{id}` | Cùng body với `POST`. |
+| `PUT /admin/faqs/{id}/position` | Kéo thả sắp xếp, xem mục 14. |
 | `DELETE /admin/faqs/{id}` | Xoá mềm. |
 
 - Danh sách sắp xếp theo `sortOrder` tăng dần, rồi `createdAt` tăng dần.
 - `question` bắt buộc (≤ 300 ký tự). `answerHtml` bắt buộc, kể cả sau khi làm sạch (chỉ có `<script>` cũng bị từ chối): 400 `VALIDATION_ERROR`.
-- `sortOrder` mặc định `0`. `status` mặc định `ACTIVE`.
+- `sortOrder` tuỳ chọn, xem mục 14 (không gửi: tạo mới thì tự xếp, sửa thì giữ nguyên). `status` mặc định `ACTIVE`.
 - Id không tồn tại hoặc đã xoá trả 404 `FAQ_NOT_FOUND`.
 
 ## 12. Landing banner: ảnh desktop và ảnh mobile
@@ -295,9 +296,68 @@ Các trang tĩnh do admin soạn. Danh sách khoá cố định:
 | `GET /admin/customer-feedbacks/{id}` | |
 | `POST /admin/customer-feedbacks` | Body `{ fileId, customerName, description, sortOrder, status }`. Trả `{ "id": "…" }`. |
 | `PUT /admin/customer-feedbacks/{id}` | Cùng body với `POST`. |
+| `PUT /admin/customer-feedbacks/{id}/position` | Kéo thả sắp xếp, xem mục 14. |
 | `DELETE /admin/customer-feedbacks/{id}` | Xoá mềm, giải phóng ảnh. |
 
 - `fileId` bắt buộc. Thường chỉ có ảnh: `customerName` (≤ 120 ký tự) và `description` (văn bản thường, ≤ 1000
   ký tự) tuỳ chọn, chuỗi rỗng lưu thành `null`.
-- Sắp xếp theo `sortOrder` tăng dần, rồi mới nhất trước. `sortOrder` mặc định `0`, `status` mặc định `ACTIVE`.
+- Sắp xếp theo `sortOrder` tăng dần, rồi mới nhất trước. `sortOrder` tuỳ chọn, xem mục 14 (không gửi: tạo mới thì
+  tự xếp, sửa thì giữ nguyên). `status` mặc định `ACTIVE`.
 - Id không tồn tại hoặc đã xoá trả 404 `CUSTOMER_FEEDBACK_NOT_FOUND`.
+
+## 14. Thứ tự hiển thị: `sortOrder` và kéo thả `PUT …/position`
+
+Áp dụng cho 8 danh sách: `landing-banners`, `categories`, `brands`, `collections`, `faqs`, `customer-feedbacks`,
+`sizes`, `colors`. Danh sách (public và admin) luôn sắp theo `sortOrder` tăng dần; các bản ghi cùng `sortOrder` theo
+thứ tự phụ:
+
+| Danh sách | Khi `sortOrder` bằng nhau |
+|---|---|
+| `landing-banners`, `categories`, `brands`, `collections`, `customer-feedbacks` | Mới tạo trước (`createdAt` giảm dần). |
+| `faqs` | Tạo trước đứng trước (`createdAt` tăng dần). |
+| `sizes` | Theo `value`. |
+| `colors` | Theo tên. |
+
+### Kéo thả: `PUT /admin/<resource>/{id}/position`
+
+Body có **đúng một** trong hai trường:
+
+```json
+{ "beforeId": "<uuid>" }
+```
+
+```json
+{ "afterId": "<uuid>" }
+```
+
+- `beforeId`: đặt bản ghi `{id}` ngay **trước** bản ghi đó. `afterId`: ngay **sau** bản ghi đó.
+- Thành công:
+
+```json
+{ "success": true, "message": "Updated", "data": { "id": "<uuid>", "sortOrder": 2500 } }
+```
+
+| Lỗi | Khi nào |
+|---|---|
+| 400 `VALIDATION_ERROR` | Gửi cả hai trường hoặc không gửi trường nào; mốc là chính bản ghi `{id}`; mốc không tồn tại, đã xoá hoặc thuộc danh sách khác; `{id}` trên path không đúng dạng UUID. |
+| 400 `INVALID_REQUEST_BODY` | Không có body, JSON hỏng, hoặc `beforeId`/`afterId` không đúng dạng UUID. |
+| 404 `BANNER_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `BRAND_NOT_FOUND`, `COLLECTION_NOT_FOUND`, `FAQ_NOT_FOUND`, `CUSTOMER_FEEDBACK_NOT_FOUND`, `SIZE_NOT_FOUND`, `COLOR_NOT_FOUND` | `{id}` không tồn tại hoặc đã xoá. |
+| 401 | Như mọi API admin. |
+| 409 `CONCURRENT_UPDATE` | Nhiều thao tác sắp xếp cùng lúc; có thể thử lại. |
+
+- Vị trí được tính trên **toàn bộ** danh sách (mọi bản ghi chưa xoá, kể cả `INACTIVE`), theo đúng thứ tự
+  `GET /admin/<resource>` trả về khi không lọc. `categories` là một danh sách phẳng, không chia theo `parentId`.
+- Bình thường chỉ `sortOrder` của bản ghi được kéo thay đổi (lấy giá trị giữa hai bản ghi kề bên, hoặc ±1000 ở
+  đầu/cuối danh sách; có thể âm). Khi hai bản ghi kề bên không còn khoảng trống (vd. danh sách chưa từng sắp xếp,
+  mọi `sortOrder` đều là `0`), cả danh sách được đánh số lại `1000, 2000, 3000…` theo thứ tự mới. Vì vậy sau khi
+  kéo thả, FE giữ thứ tự đang hiển thị hoặc tải lại danh sách; không suy ra `sortOrder` của các dòng khác.
+- Kéo thả chỉ ghi `sortOrder`: `updatedAt` không đổi.
+- Với `collections`, đây là thứ tự của bộ sưu tập; `products[].sortOrder` bên trong không liên quan.
+
+### `sortOrder` khi tạo và sửa
+
+- `POST` không gửi `sortOrder` (hoặc `null`): nếu danh sách đã được sắp xếp, bản ghi mới nằm **cuối** danh sách
+  (`sortOrder` lớn nhất + 1000). Nếu danh sách chưa từng sắp xếp (rỗng, hoặc mọi bản ghi cùng một `sortOrder`),
+  bản ghi mới nhận cùng giá trị đó (`0` khi rỗng) và vị trí theo thứ tự phụ ở bảng trên.
+- `PUT` không gửi `sortOrder` (hoặc `null`): giữ nguyên vị trí hiện tại.
+- Gửi một số nguyên thì dùng đúng số đó, cho cả `POST` và `PUT`.

@@ -2,6 +2,8 @@ package com.fss.backend.masterdata;
 
 import com.fss.backend.common.ApiResponse;
 import com.fss.backend.common.PageResult;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -43,6 +45,11 @@ public class SizeColorController {
         return ApiResponse.ok("Updated", null);
     }
 
+    @PutMapping("/admin/sizes/{id}/position")
+    public ApiResponse<PositionResult> moveSize(@PathVariable UUID id, @RequestBody PositionRequest body) {
+        return ApiResponse.ok("Updated", service.moveSize(id, body));
+    }
+
     @DeleteMapping("/admin/sizes/{id}")
     public ApiResponse<Void> deleteSize(@PathVariable UUID id) {
         service.deleteSize(id);
@@ -71,6 +78,11 @@ public class SizeColorController {
     public ApiResponse<Void> updateColor(@PathVariable UUID id, @Valid @RequestBody ColorRequest body) {
         service.updateColor(id, body);
         return ApiResponse.ok("Updated", null);
+    }
+
+    @PutMapping("/admin/colors/{id}/position")
+    public ApiResponse<PositionResult> moveColor(@PathVariable UUID id, @RequestBody PositionRequest body) {
+        return ApiResponse.ok("Updated", service.moveColor(id, body));
     }
 
     @DeleteMapping("/admin/colors/{id}")

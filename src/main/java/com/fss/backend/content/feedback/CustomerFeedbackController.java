@@ -2,6 +2,8 @@ package com.fss.backend.content.feedback;
 
 import com.fss.backend.common.ApiResponse;
 import com.fss.backend.common.PageResult;
+import com.fss.backend.shared.ordering.PositionRequest;
+import com.fss.backend.shared.ordering.PositionResult;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -46,6 +48,11 @@ public class CustomerFeedbackController {
     public ApiResponse<Void> updateFeedback(@PathVariable UUID id, @Valid @RequestBody CustomerFeedbackRequest body) {
         service.update(id, body);
         return ApiResponse.ok("Updated", null);
+    }
+
+    @PutMapping("/admin/customer-feedbacks/{id}/position")
+    public ApiResponse<PositionResult> moveFeedback(@PathVariable UUID id, @RequestBody PositionRequest body) {
+        return ApiResponse.ok("Updated", service.move(id, body));
     }
 
     @DeleteMapping("/admin/customer-feedbacks/{id}")
