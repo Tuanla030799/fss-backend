@@ -1,5 +1,7 @@
 package com.fss.backend.common;
 
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.catalina.connector.ClientAbortException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -97,6 +100,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleUnreadableMessage(HttpMessageNotReadableException ex) {
         log.warn("Invalid request body: {}", ex.getMessage());
         return error(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST_BODY, "Invalid request body");
+    }
+
+    /**
+     * The client went away while the response was being written (closed tab, cancelled download, dropped log stream):
+     * nothing can be sent any more and nothing is wrong with the server, so this is not logged as an error.
+     */
+    @ExceptionHandler({AsyncRequestNotUsableException.class, ClientAbortException.class})
+    public void handleClientDisconnect(Exception ex, HttpServletResponse response) {
+        // Declaring the response argument tells Spring MVC that this handler has dealt with the response itself.
+        log.debug("Client disconnected: {}", ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

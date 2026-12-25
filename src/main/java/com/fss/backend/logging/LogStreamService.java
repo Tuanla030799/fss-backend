@@ -87,7 +87,11 @@ public class LogStreamService {
             follow(emitter, open);
         } catch (Exception ex) {
             if (open.get()) {
-                emitter.completeWithError(ex);
+                try {
+                    emitter.completeWithError(ex);
+                } catch (IllegalStateException gone) {
+                    // The client dropped the connection and the container has already closed the request.
+                }
             }
         }
     }
