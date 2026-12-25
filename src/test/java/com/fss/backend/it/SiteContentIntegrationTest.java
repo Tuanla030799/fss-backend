@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Admin-editable site pages (about, purchase & shipping) and FAQs. */
+/** Admin-editable site pages (about, purchase & shipping, privacy policy) and FAQs. */
 class SiteContentIntegrationTest extends MongoIntegrationTest {
     @Test
     void unsavedPageReturnsDefaultsAndUnknownKeysAre404() throws Exception {
@@ -40,6 +40,28 @@ class SiteContentIntegrationTest extends MongoIntegrationTest {
         error(get("/api/pages/missing"), 404, "SITE_PAGE_NOT_FOUND");
         error(admin(get("/api/admin/pages/missing")), 404, "SITE_PAGE_NOT_FOUND");
         error(admin(jsonBody(put("/api/admin/pages/missing"), Map.of("title", "X"))), 404, "SITE_PAGE_NOT_FOUND");
+    }
+
+    @Test
+    void privacyPolicyHasDefaultTextUntilAnAdminSavesIt() throws Exception {
+        mongo.remove(Query.query(Criteria.where("_id").is("privacy-policy")), SitePageDocument.class);
+
+        JsonNode draft = publicData("/api/pages/privacy-policy");
+        assertEquals("Chính sách bảo mật", draft.get("title").asText());
+        assertFalse(draft.get("summary").asText().isBlank());
+        String html = draft.get("contentHtml").asText();
+        assertTrue(html.startsWith("<p>The Pocket Shoes") && html.contains("<h2>1. Thông tin chúng tôi thu thập</h2>"), html);
+        assertTrue(html.contains("<a href=\"https://www.facebook.com/thepocketshoes\""), "the sanitizer keeps the contact link");
+        assertTrue(draft.get("updatedAt").isNull(), draft.toString());
+        // The admin form starts from the same draft.
+        assertEquals(html, adminData("/api/admin/pages/privacy-policy").get("contentHtml").asText());
+
+        mvc.perform(admin(jsonBody(put("/api/admin/pages/privacy-policy"), Map.of("title", "Chính sách bảo mật",
+                "contentHtml", "<p>Bản của shop</p>")))).andExpect(status().isOk());
+        JsonNode saved = publicData("/api/pages/privacy-policy");
+        assertEquals("<p>Bản của shop</p>", saved.get("contentHtml").asText());
+        assertTrue(saved.get("summary").isNull(), "a saved page no longer falls back to the default summary");
+        mongo.remove(Query.query(Criteria.where("_id").is("privacy-policy")), SitePageDocument.class);
     }
 
     @Test
@@ -66,8 +88,8 @@ class SiteContentIntegrationTest extends MongoIntegrationTest {
         JsonNode list = adminData("/api/admin/pages");
         List<String> keys = new ArrayList<>();
         list.get("items").forEach(item -> keys.add(item.get("key").asText()));
-        assertEquals(List.of("about", "purchase-shipping"), keys);
-        assertEquals(2, list.get("total").asInt());
+        assertEquals(List.of("about", "purchase-shipping", "privacy-policy"), keys);
+        assertEquals(3, list.get("total").asInt());
         assertEquals(1, list.get("totalPages").asInt());
 
         error(admin(jsonBody(put("/api/admin/pages/about"), Map.of("title", " "))), 400, "VALIDATION_ERROR");

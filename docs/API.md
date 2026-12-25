@@ -317,6 +317,7 @@ Các trang tĩnh do admin soạn. Danh sách khoá cố định:
 |---|---|---|
 | `about` | Giới thiệu | `Về chúng tôi` |
 | `purchase-shipping` | Tab "Cách mua hàng và hình thức vận chuyển" ở trang sản phẩm | `Cách mua hàng và hình thức vận chuyển` |
+| `privacy-policy` | Trang chính sách bảo mật (`/chinh-sach-bao-mat`) | `Chính sách bảo mật` |
 
 ```json
 { "key": "about", "title": "Về chúng tôi", "summary": "…", "contentHtml": "<p>…</p>",
@@ -325,7 +326,7 @@ Các trang tĩnh do admin soạn. Danh sách khoá cố định:
 
 | Endpoint | Ghi chú |
 |---|---|
-| `GET /pages/{key}` | Public. Trang chưa từng lưu vẫn trả 200 với tiêu đề mặc định, `summary`, `contentHtml`, `createdAt`, `updatedAt` là `null`. |
+| `GET /pages/{key}` | Public. Trang chưa từng lưu vẫn trả 200 với tiêu đề mặc định, `summary`, `contentHtml`, `createdAt`, `updatedAt` là `null`. Riêng `privacy-policy` có sẵn `summary` và `contentHtml` mặc định (bản nháp trong `src/main/resources/site-pages/`) cho tới khi admin lưu lần đầu. |
 | `GET /admin/pages` | Danh sách phân trang gồm tất cả khoá theo thứ tự trên (`page` 1, `limit` = `total` = số khoá). |
 | `GET /admin/pages/{key}` | Như bản public. |
 | `PUT /admin/pages/{key}` | Body `{ title, summary, contentHtml }`, tạo mới hoặc ghi đè. `title` bắt buộc (≤ 200 ký tự), `summary` ≤ 500 ký tự, rỗng thì lưu `null`. |

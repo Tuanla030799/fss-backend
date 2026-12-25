@@ -6,11 +6,18 @@ import com.fss.backend.content.html.HtmlContentImageUsageService;
 import com.fss.backend.content.html.HtmlSanitizerService;
 import com.fss.backend.file.FileReferenceService;
 import com.fss.backend.shared.ecommerce.EcommerceSupport;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class SitePageService {
@@ -19,6 +26,7 @@ public class SitePageService {
     private final HtmlSanitizerService htmlSanitizerService;
     private final HtmlContentImageUsageService htmlContentImageUsageService;
     private final FileReferenceService fileReferenceService;
+    private final Map<SitePageKey, String> defaultContents = new ConcurrentHashMap<>();
 
     public SitePageService(SitePageRepository repository, EcommerceSupport support,
                            HtmlSanitizerService htmlSanitizerService,
@@ -59,14 +67,29 @@ public class SitePageService {
         return pageKey;
     }
 
-    /** A page that has never been saved is returned with its default title and no content. */
+    /**
+     * A page that has never been saved is returned with its default title and, for the few pages that have one, its
+     * default text; otherwise without content.
+     */
     private SitePage pageOrDefault(SitePageKey key) {
         SitePage page = repository.findPage(key);
         if (page == null) {
-            return new SitePage(key.key(), key.defaultTitle(), null, null, null, null);
+            return new SitePage(key.key(), key.defaultTitle(), key.defaultSummary(), defaultContent(key), null, null);
         }
         return new SitePage(page.key(), page.title(), page.summary(),
                 htmlContentImageUsageService.rewriteForOutput(page.contentHtml()), page.createdAt(), page.updatedAt());
+    }
+
+    /** Read once and passed through the sanitizer, so it follows the same rules as text saved by an admin. */
+    private String defaultContent(SitePageKey key) {
+        if (key.defaultContentResource() == null) return null;
+        return defaultContents.computeIfAbsent(key, page -> {
+            try (InputStream in = new ClassPathResource(page.defaultContentResource()).getInputStream()) {
+                return htmlSanitizerService.sanitize(new String(in.readAllBytes(), StandardCharsets.UTF_8).trim());
+            } catch (IOException ex) {
+                throw new UncheckedIOException("Missing default text for site page " + page.key(), ex);
+            }
+        });
     }
 
     private static String blankToNull(String value) {
