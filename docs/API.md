@@ -37,7 +37,7 @@ Lỗi:
 | 403 | `ACCESS_DENIED` |
 | 404 | Tài nguyên ở **path** không tồn tại hoặc đã xoá: `/products/{slug}`, `/blogs/{slug}`, `/collections/{slug}`, `/pages/{key}`, `/admin/.../{id}`. Dùng để hiển thị trang 404. |
 | 409 | Trùng giá trị duy nhất (`SLUG_ALREADY_EXISTS`, `SKU_CODE_ALREADY_EXISTS`, `EMAIL_ALREADY_EXISTS`, `PHONE_ALREADY_EXISTS`...) hoặc ghi đồng thời (`CONCURRENT_UPDATE`, có thể thử lại). |
-| 413 / 415 / 429 / 503 | `FILE_TOO_LARGE`/`PAYLOAD_TOO_LARGE`, `FILE_TYPE_NOT_SUPPORTED`/`UNSUPPORTED_MEDIA_TYPE`, `LOG_STREAM_LIMIT_REACHED`, `STORAGE_UNAVAILABLE`/`SERVER_BUSY`. |
+| 413 / 415 / 429 / 503 | `FILE_TOO_LARGE`/`PAYLOAD_TOO_LARGE`, `FILE_TYPE_NOT_SUPPORTED`/`UNSUPPORTED_MEDIA_TYPE`, `LOG_STREAM_LIMIT_REACHED`, `STORAGE_UNAVAILABLE`/`SERVER_BUSY`/`ANALYTICS_UNAVAILABLE`. |
 | 500 | `INTERNAL_ERROR` |
 
 ## 3. Danh mục mã lỗi
@@ -53,7 +53,7 @@ Nguồn: `src/main/java/com/fss/backend/common/ErrorCode.java`.
 | File | `FILE_NOT_FOUND`, `FILE_UNAVAILABLE`, `FILE_EMPTY`, `FILE_TYPE_NOT_SUPPORTED`, `FILE_TOO_LARGE`, `IMAGE_TOO_LARGE`, `IMAGE_CORRUPTED`, `STORAGE_UNAVAILABLE`, `SERVER_BUSY` |
 | Khách hàng, đơn hàng | `CUSTOMER_NOT_FOUND`, `PHONE_ALREADY_EXISTS`, `ORDER_NOT_FOUND`, `SKU_UNAVAILABLE`, `OUT_OF_STOCK` |
 | Mã giảm giá | `COUPON_NOT_FOUND`, `COUPON_INVALID`, `COUPON_NOT_STARTED`, `COUPON_EXPIRED`, `COUPON_USAGE_LIMIT_REACHED`, `COUPON_MIN_SUBTOTAL`, `COUPON_CODE_ALREADY_EXISTS` |
-| Công cụ admin | `LOG_STREAM_LIMIT_REACHED` |
+| Công cụ admin | `LOG_STREAM_LIMIT_REACHED`, `ANALYTICS_UNAVAILABLE` |
 
 Các mã cho khách đã có message tiếng Việt, FE có thể hiển thị luôn:
 - `OUT_OF_STOCK`: `Sản phẩm "<tên>" không đủ số lượng trong kho.`
@@ -435,3 +435,60 @@ Body có **đúng một** trong hai trường:
   bản ghi mới nhận cùng giá trị đó (`0` khi rỗng) và vị trí theo thứ tự phụ ở bảng trên.
 - `PUT` không gửi `sortOrder` (hoặc `null`): giữ nguyên vị trí hiện tại.
 - Gửi một số nguyên thì dùng đúng số đó, cho cả `POST` và `PUT`.
+
+## 15. Thống kê truy cập: `GET /admin/analytics/traffic`
+
+Số liệu lấy từ Google Analytics 4 (GA4). Website gửi lượt xem trang lên GA4, backend đọc lại qua GA4 Data API.
+
+Tham số `days` (7–365, mặc định 30): số ngày của kỳ thống kê, tính cả hôm nay. Sai kiểu hoặc ngoài khoảng trả 400
+`VALIDATION_ERROR`. Cần token admin (401 như mọi API admin).
+
+```json
+{
+  "configured": true,
+  "range": { "from": "2026-11-26", "to": "2026-12-25", "days": 30 },
+  "totals": { "views": 1520, "visitors": 410, "sessions": 530 },
+  "previousTotals": { "views": 1100, "visitors": 300, "sessions": 390 },
+  "daily": [ { "date": "2026-11-26", "views": 0, "visitors": 0 } ],
+  "topProducts": [ { "slug": "giay-a", "name": "Giày A", "path": "/products/giay-a", "views": 120, "visitors": 80 } ],
+  "topBlogs": [ { "slug": "bai-viet-b", "name": null, "path": "/blogs/bai-viet-b", "views": 40, "visitors": 35 } ],
+  "generatedAt": "2026-12-25T03:00:00Z"
+}
+```
+
+- `views` là lượt xem trang, `visitors` là số người dùng khác nhau, `sessions` là số phiên truy cập (các metric
+  `screenPageViews`, `totalUsers`, `sessions` của GA4).
+- Kỳ thống kê là `days` ngày lịch gần nhất theo giờ `Asia/Ho_Chi_Minh`. GA4 chia ngày theo múi giờ của property, nên
+  property phải đặt múi giờ Việt Nam. `previousTotals` là `days` ngày liền trước kỳ.
+- `daily`: mỗi ngày một phần tử, cũ nhất trước; ngày không có truy cập vẫn có với giá trị `0`. Tổng `visitors` của
+  `daily` có thể lớn hơn `totals.visitors` vì một người vào nhiều ngày chỉ được tính một lần trong cả kỳ.
+- `topProducts`, `topBlogs`: tối đa 10 trang chi tiết xem nhiều nhất, không gồm trang danh sách `/products` và `/blogs`.
+  `name` là tên hiện tại trong hệ thống, `null` khi không còn bản ghi có slug đó. Các đường dẫn khác cách viết của cùng
+  một slug được gộp lại; khi đó `visitors` là con số gần đúng.
+- Kết quả được giữ trong bộ nhớ khoảng 10 phút theo từng giá trị `days`; `generatedAt` là lúc lấy số liệu. Bản thân GA4
+  cũng cần thời gian xử lý, nên số liệu của một hai ngày gần nhất có thể còn tăng.
+- Chưa cấu hình (thiếu một trong hai biến bên dưới): vẫn trả 200 với `configured: false`, `range` đầy đủ, các tổng bằng
+  `0` và các danh sách rỗng.
+- Không gọi được Google, quá thời gian chờ, hoặc cấu hình sai: 503 `ANALYTICS_UNAVAILABLE`. Nguyên nhân nằm trong log của
+  backend (dòng `Could not read Google Analytics`).
+
+### Các bước bật thống kê (chủ shop)
+
+1. Trong Google Analytics, mở property GA4 của website → **Admin → Property details**: đặt **Reporting time zone** là
+   Việt Nam (GMT+07:00) và ghi lại **Property ID** (dãy số; không phải mã `G-…`).
+2. Vào [Google Cloud Console](https://console.cloud.google.com), tạo hoặc chọn một project → **APIs & Services →
+   Library** → tìm **Google Analytics Data API** → **Enable**.
+3. **IAM & Admin → Service Accounts → Create service account** (không cần gán role). Mở service account vừa tạo →
+   **Keys → Add key → Create new key → JSON**; file key được tải về máy.
+4. Quay lại Google Analytics → **Admin → Property access management** → thêm email của service account
+   (`…@….iam.gserviceaccount.com`) với quyền **Viewer**.
+5. Đặt hai biến trên Heroku (app tự khởi động lại):
+
+```bash
+heroku config:set -a <app-name> \
+  GA4_PROPERTY_ID='<property-id>' \
+  GA4_SERVICE_ACCOUNT_JSON="$(base64 < key.json | tr -d '\n')"
+```
+
+`GA4_SERVICE_ACCOUNT_JSON` nhận nội dung file JSON hoặc base64 của nó. File key là bí mật: không commit, không gửi cho
+người khác; đặt biến xong thì xoá file. Nếu lộ, xoá key trong Google Cloud rồi tạo key mới.

@@ -16,6 +16,7 @@ Hướng dẫn triển khai đầy đủ (MongoDB Atlas, Cloudflare R2, Heroku, 
 - `sales/order`, `promotion/coupon`, `customer`.
 - `content/banner|blog|collection|page|faq|html` (HTML TinyMCE đã sanitize, theo dõi ảnh trong HTML). `page`: trang nội dung
   admin soạn (giới thiệu, cách mua hàng và vận chuyển), `faq`: câu hỏi thường gặp.
+- `analytics`: thống kê truy cập website cho admin, đọc từ Google Analytics 4 (GA4 Data API).
 - `shared/mongo`: cấu hình MongoDB, index, seed master data, transaction runner.
 - `migration-tool/` (Gradle subproject, **không** nằm trong jar deploy): chuyển PostgreSQL cũ → MongoDB và `uploads/` → R2.
 
@@ -66,6 +67,7 @@ in-process (định dạng request), chưa kiểm tra với bucket R2 thật.
 | `APP_CONTENT_ALLOWED_IMAGE_HOSTS` | | Domain cũ xuất hiện trong HTML bài viết/sản phẩm (để giữ và chuyển hướng ảnh cũ) |
 | `APP_BOOTSTRAP_ADMIN_EMAIL`, `APP_BOOTSTRAP_ADMIN_PASSWORD` | | Tạo admin đầu tiên nếu DB chưa có admin (mật khẩu ≥ 12 ký tự) |
 | `APP_FILE_CLEANUP_INACTIVE_TTL` | | Thời gian giữ file chưa dùng trước khi xóa (mặc định `PT24H`) |
+| `GA4_PROPERTY_ID`, `GA4_SERVICE_ACCOUNT_JSON` | | Thống kê truy cập từ Google Analytics 4 (Property ID dạng số; key JSON của service account, JSON thô hoặc base64). Để trống = tắt. Các bước tạo: [docs/API.md](docs/API.md) mục 15 |
 | `APP_IMAGE_MAX_CONCURRENT` | | Số ảnh xử lý đồng thời (mặc định 2) |
 | `APP_IMAGE_MAX_PIXELS` | | Giới hạn tổng pixel trước khi decode (mặc định 40 000 000) |
 | `APP_IMAGE_JPEG_QUALITY` | | Chất lượng nén JPEG (mặc định 0.85) |
@@ -85,6 +87,7 @@ Không đổi so với bản PostgreSQL (cùng path, request, response, định 
 - `GET|POST|PUT|PATCH|DELETE /api/admin/...` cho categories, brands, products (+variants, skus), sizes, colors,
   orders (+status, payment, shipping, status-history), landing-banners, coupons, collections, blogs, pages, faqs, users,
   customers.
+- `GET /api/admin/analytics/traffic?days=30`: thống kê truy cập website.
 
 ## Triển khai cũ (Google Cloud VM)
 `docker-compose.prod.yml`, `scripts/*.sh`, `.github/workflows/deploy-dev.yml` và `docs/deploy-google-cloud-vm.md`

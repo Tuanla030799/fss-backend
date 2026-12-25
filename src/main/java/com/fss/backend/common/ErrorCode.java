@@ -85,7 +85,8 @@ public enum ErrorCode {
     COUPON_CODE_ALREADY_EXISTS,
 
     // Admin tools
-    LOG_STREAM_LIMIT_REACHED;
+    LOG_STREAM_LIMIT_REACHED,
+    ANALYTICS_UNAVAILABLE;
 
     /** Generic code for errors that only carry an HTTP status (framework exceptions, legacy call sites). */
     public static ErrorCode forStatus(HttpStatusCode status) {
