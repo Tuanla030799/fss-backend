@@ -213,11 +213,85 @@ Lỗi:
 ## 9. HTML rich text
 
 Server làm sạch `descriptionHtml` (sản phẩm), `contentHtml` (blog, trang nội dung), `answerHtml` (FAQ) và nội dung bộ
-sưu tập theo whitelist trước khi lưu:
-- Bỏ script, `on*`, `javascript:`.
-- Chỉ giữ ảnh từ storage của hệ thống.
+sưu tập theo whitelist trước khi lưu (`content/html/HtmlSanitizerService.java`). Whitelist khớp với HTML mà editor
+Tiptap của admin sinh ra; sanitizer của FE phải theo đúng danh sách này.
 
 FE vẫn nên sanitize khi render dữ liệu cũ.
+
+### Thẻ
+
+`p`, `br`, `hr`, `div`, `span`, `h1`–`h6`, `strong`, `b`, `em`, `i`, `u`, `s`, `mark`, `sub`, `sup`, `code`, `pre`,
+`ul`, `ol`, `li`, `blockquote`, `a`, `img`, `figure`, `figcaption`, `table`, `colgroup`, `col`, `thead`, `tbody`,
+`tfoot`, `tr`, `th`, `td`, `iframe`.
+
+Thẻ khác bị bỏ nhưng giữ lại chữ bên trong; nội dung của `script` và `style` bị bỏ hẳn.
+
+### Thuộc tính
+
+| Thẻ | Thuộc tính được giữ |
+|---|---|
+| mọi thẻ | `style` (lọc theo bảng bên dưới) |
+| `a` | `href`, `title`, `target`. `rel` luôn bị ghi đè thành `noopener noreferrer`. |
+| `img` | `src`, `alt`, `title`, `width`, `height` |
+| `figure` | `data-align` |
+| `div` | `data-youtube-video`, `data-special-container`, `data-page-break`, `data-align`, `class` (chỉ giữ giá trị `rte-page-break`) |
+| `iframe` | `src`, `width`, `height`, `allowfullscreen` |
+| `ol` | `start` |
+| `p`, `h1`–`h6` | `dir`, `id` |
+| `table` | `data-borderless`, `data-align`, `width` |
+| `col` | `width` |
+| `th`, `td` | `colspan`, `rowspan`, `colwidth` |
+
+Mọi thuộc tính khác (`on*`, `srcdoc`, `srcset`, `class` ở thẻ khác...) bị bỏ. Ngoài `href`, `src`, `class` và `style`,
+giá trị của thuộc tính không bị kiểm tra.
+
+### URL
+
+- `a[href]`: URL tuyệt đối phải là `http`, `https`, `mailto` hoặc `tel`. Link tương đối (`/san-pham/x`, `#muc-1`)
+  được giữ. `//host`, `/\host`, `\\host` và mọi scheme khác (`javascript:`, `data:`...) thì bỏ `href`, thẻ `a` vẫn còn.
+- `img[src]`: chỉ ảnh từ storage của hệ thống, tức `/files/<path>` dạng tương đối, hoặc `http(s)://<host>/files/<path>`
+  với host thuộc `app.content.allowed-image-hosts` hay host của URL file công khai. Ảnh khác bị bỏ; `figure` không còn
+  `img` nào cũng bị bỏ.
+- `iframe[src]`: bắt buộc `https://` và host là `www.youtube.com`, `youtube.com` hoặc `www.youtube-nocookie.com`
+  (không userinfo, cổng chỉ được là `:443`). `iframe` khác bị bỏ, kèm `div[data-youtube-video]` bao ngoài nếu div đó
+  rỗng. Nội dung bên trong `iframe` luôn bị xoá.
+
+### `style`
+
+Mỗi khai báo `thuộc-tính: giá-trị` được xét riêng, khai báo không hợp lệ bị bỏ. Giá trị được so sau khi trim; từ khoá
+và số đo được đổi về chữ thường. Bỏ mọi khai báo có `url(`, `expression(`, `@import`, `javascript:`, `data:`, `<`, `\`,
+`/*` hoặc `!important`. Kết quả ghi lại dạng `color: #ff0000; font-size: 16px;`.
+
+Ký hiệu: `N` là số không âm `\d+(\.\d+)?`. `MÀU` là một trong:
+- `#` + 3, 4, 6 hoặc 8 chữ số hex;
+- `rgb(r, g, b)` / `rgba(r, g, b, a)`, `hsl(h, s%, l%)` / `hsla(h, s%, l%, a)` với `r g b h s l` là số nguyên 1–3 chữ số;
+- một từ 3–20 chữ cái (`red`, `transparent`...).
+
+| Thuộc tính | Thẻ | Giá trị |
+|---|---|---|
+| `text-align` | mọi thẻ | `left`, `right`, `center`, `justify`, `start`, `end` |
+| `color`, `background-color`, `border-color` | mọi thẻ | `MÀU` |
+| `background` | mọi thẻ | `MÀU`; được ghi lại thành `background-color` |
+| `font-size` | mọi thẻ | `N` + `px`/`rem`/`em`/`%`, hoặc `xx-small`, `x-small`, `small`, `medium`, `large`, `x-large`, `xx-large`, `smaller`, `larger` |
+| `font-weight` | mọi thẻ | `normal`, `bold`, `bolder`, `lighter`, `100`–`900` (bội của 100) |
+| `font-style` | mọi thẻ | `normal`, `italic`, `oblique` |
+| `font-family` | mọi thẻ | Tối đa 160 ký tự, chỉ gồm chữ cái, chữ số, khoảng trắng và `, ' " -` |
+| `text-decoration`, `text-decoration-line` | mọi thẻ | Một hay nhiều từ cách nhau bằng khoảng trắng: `none`, `underline`, `line-through`, `overline` |
+| `line-height` | mọi thẻ | `normal`, hoặc `N` có thể kèm `px`/`rem`/`em`/`%` |
+| `letter-spacing` | mọi thẻ | `N` + `px`/`rem`/`em`, được phép âm |
+| `width`, `height` | mọi thẻ | `auto`, hoặc `N` + `px`/`rem`/`em`/`%` |
+| `margin-left` | mọi thẻ | `N` + `px`/`rem`/`em`/`%` |
+| `padding` | mọi thẻ | 1–4 giá trị `N` + `px`/`rem`/`em` |
+| `border` | mọi thẻ | `none`, `0`, hoặc `Npx <solid\|dashed\|dotted\|double\|none> MÀU` |
+| `border-width` | mọi thẻ | 1–4 giá trị `Npx` |
+| `border-style` | mọi thẻ | `none`, `solid`, `dashed`, `dotted`, `double` |
+| `vertical-align` | mọi thẻ | `top`, `middle`, `bottom`, `baseline` |
+| `page-break-after` | mọi thẻ | `always`, `auto`, `avoid` |
+| `border-radius` | chỉ `img` | 1–3 chữ số (có thể có phần thập phân) + `px` |
+| `--image-hspace`, `--image-vspace` | chỉ `figure` | 1–3 chữ số + `px` |
+
+Thuộc tính CSS khác (`position`, `max-width`, `min-width`, `margin`, `display`...) bị bỏ. Editor có ghi
+`max-width: 100%` cho ảnh và `min-width` cho bảng/cột: cả hai không được lưu, trang hiển thị tự đặt bằng CSS.
 
 ## 10. Trang nội dung: `/pages/{key}`
 
