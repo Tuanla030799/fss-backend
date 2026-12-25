@@ -10,7 +10,8 @@ import java.util.UUID;
  * Collection {@code files}: metadata only, never image bytes.
  *
  * <ul>
- *   <li>{@code path}: provider-independent relative path ({@code yyyy-MM-dd/<uuid>-name.jpg}). Public URLs and
+ *   <li>{@code path}: provider-independent relative path ({@code yyyy/MM/dd/<uuid>-name.jpg}; files uploaded before
+ *       the folders were split by month are {@code yyyy-MM-dd/<uuid>-name.jpg}). Public URLs and
  *       HTML references are {@code <app.cdn.base-url>/<path>}, so the hostname is never stored.</li>
  *   <li>{@code objectKey}: key inside the storage provider (R2: {@code files/<path>}; local: {@code <path>}).</li>
  *   <li>{@code statusChangedAt}: when the file last changed status; the cleanup TTL is measured from it.</li>

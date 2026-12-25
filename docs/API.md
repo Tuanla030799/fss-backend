@@ -515,12 +515,18 @@ Chỉ tài khoản có vai trò `ADMIN` hoặc `super_admin` (đọc từ databa
 `ACCESS_DENIED`. Mỗi lúc chỉ chạy một lượt sao lưu; gọi thêm trả 409 `BACKUP_IN_PROGRESS`. Khi bật thông báo Telegram,
 mỗi lượt tải (`GET /backups/download` và `GET /admin/backups/images`) báo một tin vào nhóm: tài khoản, thời gian, địa chỉ IP.
 
-- `GET /admin/backups` → `{ "collections": 19, "documents": 21849, "images": 1800, "imageBytes": 335491200, "running": false }`
-- `GET /admin/backups/images` → `{ "guide": "…", "files": [ { "path": "2026-11-11/a.jpg", "url": "https://img…/files/2026-11-11/a.jpg", "sizeBytes": 59957 } ] }`:
+- `GET /admin/backups` → `{ "collections": 19, "documents": 21849, "images": 1800, "imageBytes": 335491200, "running": false,
+  "imageMonths": [ { "month": "2026-12", "images": 120, "imageBytes": 35491200 } ] }`. `imageMonths`: các tháng có ảnh,
+  mới nhất trước, để chọn khi chỉ sao lưu ảnh của một tháng.
+- `GET /admin/backups/images[?month=2026-12]` → `{ "guide": "…", "month": null, "files": [ { "path": "2026/12/25/a.jpg", "url": "https://img…/files/2026/12/25/a.jpg", "sizeBytes": 59957 } ] }`:
   danh sách mọi ảnh đang lưu (xếp theo `path`, mảng thường, không phân trang) để trang quản trị tự tải thẳng từ địa chỉ
   ảnh công khai và đóng ZIP ngay trong trình duyệt. Nhanh hơn nhiều so với tải qua backend, nhưng bucket R2 phải có CORS
   cho phép `GET` từ origin của trang quản trị. `guide` là nội dung `HUONG-DAN-KHOI-PHUC.txt`.
-- `POST /admin/backups/tickets` với `{ "type": "DATABASE" | "IMAGES" }` → `{ "ticket": "…", "expiresInSeconds": 60 }`
+- `POST /admin/backups/tickets` với `{ "type": "DATABASE" | "IMAGES", "month": "2026-12" }` → `{ "ticket": "…", "expiresInSeconds": 60 }`.
+  `month` không bắt buộc và chỉ có nghĩa với `IMAGES`.
+- Tháng (`yyyy-MM`, sai định dạng trả 400) lấy theo thư mục tải lên của ảnh: `2026/12/25/…` với ảnh mới, `2026-12-25/…`
+  với ảnh tải lên trước khi chia thư mục theo năm/tháng/ngày. Ảnh không nằm trong thư mục ngày thì tính theo thời điểm tạo
+  (giờ Việt Nam).
 - `GET /backups/download?ticket=…`: trả thẳng file ZIP (`Content-Disposition: attachment`, không có `Content-Length`). Không
   cần header `Authorization` để trình duyệt tự tải được; vé chỉ dùng một lần. Vé sai, hết hạn hoặc đã dùng: 403
   `BACKUP_TICKET_INVALID`.

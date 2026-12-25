@@ -17,7 +17,8 @@ import java.util.concurrent.ConcurrentHashMap;
 final class BackupTickets {
     static final Duration TTL = Duration.ofSeconds(60);
 
-    record Grant(BackupType type, UUID adminId, Instant expiresAt) {}
+    /** {@code month}: the only month of an image backup, {@code null} for everything. */
+    record Grant(BackupType type, String month, UUID adminId, Instant expiresAt) {}
 
     private final Map<String, Grant> grants = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
@@ -27,13 +28,13 @@ final class BackupTickets {
         this.clock = clock;
     }
 
-    String issue(BackupType type, UUID adminId) {
+    String issue(BackupType type, String month, UUID adminId) {
         Instant now = clock.instant();
         grants.values().removeIf(grant -> !grant.expiresAt().isAfter(now));
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String ticket = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        grants.put(ticket, new Grant(type, adminId, now.plus(TTL)));
+        grants.put(ticket, new Grant(type, month, adminId, now.plus(TTL)));
         return ticket;
     }
 

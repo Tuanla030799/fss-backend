@@ -16,6 +16,7 @@ import org.bson.json.JsonMode;
 import org.bson.json.JsonWriterSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -28,12 +29,16 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -69,10 +74,12 @@ class BackupArchiver {
 
     private final MongoTemplate mongo;
     private final FileStorage storage;
+    private final ZoneId zone;
 
-    BackupArchiver(MongoTemplate mongo, FileStorage storage) {
+    BackupArchiver(MongoTemplate mongo, FileStorage storage, @Value("${app.time-zone:Asia/Ho_Chi_Minh}") String timeZone) {
         this.mongo = mongo;
         this.storage = storage;
+        this.zone = ZoneId.of(timeZone);
     }
 
     List<String> collections() {
@@ -133,22 +140,39 @@ class BackupArchiver {
         return count;
     }
 
-    /** Every stored image once, in a stable order. */
-    List<FileDocument> imageFiles() {
+    /** Every stored image once, in a stable order; only those of {@code month} ({@code yyyy-MM}) when it is given. */
+    List<FileDocument> imageFiles(String month) {
         Query query = Query.query(storedFiles()).with(Sort.by("path"));
-        query.fields().include("path").include("objectKey").include("sizeBytes");
+        query.fields().include("path").include("objectKey").include("sizeBytes").include("createdAt");
         Set<String> seen = new HashSet<>();
         return mongo.find(query, FileDocument.class).stream()
                 .filter(file -> file.path() != null && seen.add(file.path()))
+                .filter(file -> month == null || month.equals(ImageMonth.of(file, zone)))
                 .toList();
     }
 
-    void writeImages(OutputStream target) throws IOException {
+    /** The months that have images, newest first, with what a backup of each one holds. */
+    List<BackupDtos.ImageMonthSummary> imageMonths() {
+        Map<String, long[]> totals = new TreeMap<>(Comparator.reverseOrder());
+        for (FileDocument file : imageFiles(null)) {
+            String month = ImageMonth.of(file, zone);
+            if (month == null) continue;
+            long[] total = totals.computeIfAbsent(month, key -> new long[2]);
+            total[0]++;
+            total[1] += file.sizeBytes() == null ? 0 : file.sizeBytes();
+        }
+        return totals.entrySet().stream()
+                .map(entry -> new BackupDtos.ImageMonthSummary(entry.getKey(), entry.getValue()[0], entry.getValue()[1]))
+                .toList();
+    }
+
+    /** {@code month} is {@code yyyy-MM}, or {@code null} for every image. */
+    void writeImages(OutputStream target, String month) throws IOException {
         ZipOutputStream zip = new ZipOutputStream(new ClientOutput(target), StandardCharsets.UTF_8);
-        text(zip, "HUONG-DAN-KHOI-PHUC.txt", BackupGuides.images());
+        text(zip, "HUONG-DAN-KHOI-PHUC.txt", BackupGuides.images(month));
         zip.flush();
 
-        List<FileDocument> files = imageFiles();
+        List<FileDocument> files = imageFiles(month);
 
         List<String> missing = new ArrayList<>();
         List<String> failed = new ArrayList<>();
@@ -199,14 +223,17 @@ class BackupArchiver {
         if (!missing.isEmpty() || !failed.isEmpty()) {
             text(zip, "ANH-BI-THIEU.txt", BackupGuides.missingImages(missing, failed));
         }
-        manifest(zip, new BsonDocument("type", new BsonString("images"))
+        BsonDocument manifest = new BsonDocument("type", new BsonString("images"));
+        if (month != null) manifest.append("month", new BsonString(month));
+        manifest(zip, manifest
                 .append("images", new BsonInt64(images))
                 .append("bytes", new BsonInt64(totalBytes))
                 .append("missing", new BsonInt64(missing.size()))
                 .append("failed", new BsonInt64(failed.size())));
         zip.finish();
         zip.flush();
-        log.info("Image backup written images={} bytes={} missing={} failed={}", images, totalBytes, missing.size(), failed.size());
+        log.info("Image backup written month={} images={} bytes={} missing={} failed={}", month == null ? "all" : month, images, totalBytes,
+                missing.size(), failed.size());
     }
 
     private record PendingImage(String path, Future<byte[]> result) {

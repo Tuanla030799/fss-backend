@@ -62,27 +62,29 @@ public class BackupService {
         ), FileDocument.class, Document.class).getUniqueMappedResult();
         long images = files == null ? 0 : ((Number) files.get("images")).longValue();
         long bytes = files == null ? 0 : ((Number) files.get("bytes")).longValue();
-        return new Summary(collections.size(), documents, images, bytes, running.get());
+        return new Summary(collections.size(), documents, images, bytes, running.get(), archiver.imageMonths());
     }
 
     /** The same images, in the same order, as the image archive written by this server. */
-    public BackupDtos.ImageList imageList(String clientAddress) {
+    public BackupDtos.ImageList imageList(String month, String clientAddress) {
         UUID adminId = currentAdmin.idOrNull();
         requireFullAdmin(adminId);
-        List<BackupDtos.ImageFile> files = archiver.imageFiles().stream()
+        List<BackupDtos.ImageFile> files = archiver.imageFiles(month).stream()
                 .map(file -> new BackupDtos.ImageFile(file.path(), fileUrls.publicUrl(file.path()), file.sizeBytes()))
                 .toList();
         // The admin page asks for this list only when the download button is pressed.
-        announce("Ảnh (trình duyệt tải thẳng từ máy chủ ảnh)", adminId, clientAddress);
-        return new BackupDtos.ImageList(BackupGuides.images(), files);
+        announce(imagesLabel(month) + " (trình duyệt tải thẳng từ máy chủ ảnh)", adminId, clientAddress);
+        return new BackupDtos.ImageList(BackupGuides.images(month), month, files);
     }
 
-    public Ticket issueTicket(BackupType type) {
+    public Ticket issueTicket(BackupDtos.TicketRequest request) {
+        BackupType type = request.type();
+        String month = type == BackupType.IMAGES ? request.month() : null;
         UUID adminId = currentAdmin.idOrNull();
         requireFullAdmin(adminId);
         // Checked here too, so the usual case is reported in the admin page and not by the download itself.
         if (running.get()) throw inProgress();
-        return new Ticket(tickets.issue(type, adminId), BackupTickets.TTL.toSeconds());
+        return new Ticket(tickets.issue(type, month, adminId), BackupTickets.TTL.toSeconds());
     }
 
     BackupTickets.Grant redeem(String ticket) {
@@ -102,15 +104,15 @@ public class BackupService {
 
     void stream(BackupTickets.Grant grant, OutputStream out, String clientAddress) {
         long startedAt = System.currentTimeMillis();
-        log.info("Backup started type={} adminId={}", grant.type(), grant.adminId());
+        log.info("Backup started type={} month={} adminId={}", grant.type(), grant.month(), grant.adminId());
         announce(switch (grant.type()) {
             case DATABASE -> "Cơ sở dữ liệu (khách hàng, đơn hàng, tài khoản quản trị)";
-            case IMAGES -> "Ảnh";
+            case IMAGES -> imagesLabel(grant.month());
         }, grant.adminId(), clientAddress);
         try {
             switch (grant.type()) {
                 case DATABASE -> archiver.writeDatabase(out);
-                case IMAGES -> archiver.writeImages(out);
+                case IMAGES -> archiver.writeImages(out, grant.month());
             }
             log.info("Backup finished type={} adminId={} ({} ms)", grant.type(), grant.adminId(),
                     System.currentTimeMillis() - startedAt);
@@ -122,6 +124,10 @@ public class BackupService {
         } finally {
             running.set(false);
         }
+    }
+
+    private static String imagesLabel(String month) {
+        return month == null ? "Ảnh" : "Ảnh tháng " + ImageMonth.label(month);
     }
 
     /** Best effort: a notice that cannot be prepared must not stop the backup itself. */

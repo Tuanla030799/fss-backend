@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -35,6 +36,7 @@ import java.util.UUID;
 @Service
 public class FileService {
     private static final Logger log = LoggerFactory.getLogger(FileService.class);
+    private static final DateTimeFormatter UPLOAD_FOLDER = DateTimeFormatter.ofPattern("yyyy/MM/dd");
 
     private final FileAssetRepository repository;
     private final FileStorage storage;
@@ -75,7 +77,9 @@ public class FileService {
         ImageProcessor.Result image = imageProcessor.process(file.getBytes());
 
         UUID id = UUID.randomUUID();
-        String relativePath = LocalDate.now(zone) + "/" + id + "-" + safeBaseName(file.getOriginalFilename()) + "." + image.extension();
+        // One folder per year, month and day, so the bucket can be browsed (and backed up) month by month.
+        String relativePath = UPLOAD_FOLDER.format(LocalDate.now(zone)) + "/" + id + "-" + safeBaseName(file.getOriginalFilename())
+                + "." + image.extension();
         String objectKey = storage.objectKey(relativePath);
         Instant now = Instant.now();
         UUID adminId = currentAdmin.idOrNull();

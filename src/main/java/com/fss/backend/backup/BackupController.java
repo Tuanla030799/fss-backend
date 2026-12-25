@@ -5,6 +5,7 @@ import com.fss.backend.common.ClientAddress;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -39,13 +40,14 @@ public class BackupController {
     }
 
     @GetMapping("/admin/backups/images")
-    public ApiResponse<BackupDtos.ImageList> images(HttpServletRequest request) {
-        return ApiResponse.ok("OK", service.imageList(ClientAddress.of(request)));
+    public ApiResponse<BackupDtos.ImageList> images(
+            @RequestParam(required = false) @Pattern(regexp = ImageMonth.PATTERN) String month, HttpServletRequest request) {
+        return ApiResponse.ok("OK", service.imageList(month, ClientAddress.of(request)));
     }
 
     @PostMapping("/admin/backups/tickets")
     public ApiResponse<BackupDtos.Ticket> ticket(@Valid @RequestBody BackupDtos.TicketRequest request) {
-        return ApiResponse.ok("OK", service.issueTicket(request.type()));
+        return ApiResponse.ok("OK", service.issueTicket(request));
     }
 
     /**
@@ -59,6 +61,7 @@ public class BackupController {
         var out = response.getOutputStream();
         service.start();
         String name = "thepocketshoes-" + grant.type().name().toLowerCase(Locale.ROOT) + "-"
+                + (grant.month() == null ? "" : "thang-" + grant.month() + "-")
                 + ZonedDateTime.now(SHOP_ZONE).format(TIMESTAMP) + ".zip";
         response.setContentType("application/zip");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString());

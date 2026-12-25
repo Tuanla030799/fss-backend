@@ -32,9 +32,14 @@ final class BackupGuides {
                 """.formatted(databaseName);
     }
 
-    static String images() {
+    /** {@code month} is {@code yyyy-MM} for a backup of one month, {@code null} for every image. */
+    static String images(String month) {
+        String scope = month == null ? "Bản này gồm toàn bộ ảnh." : "Bản này chỉ gồm ảnh tải lên trong tháng "
+                + ImageMonth.label(month) + ", không phải toàn bộ ảnh.";
         return """
                 BẢN SAO LƯU ẢNH - THE POCKET SHOES
+
+                %s
 
                 Kiểm tra: bản sao đầy đủ luôn có file manifest.json (ghi số ảnh và số ảnh thiếu).
                 Nếu có file ANH-BI-THIEU.txt thì những ảnh ghi trong đó không nằm trong bản sao này.
@@ -50,7 +55,7 @@ final class BackupGuides {
                      --header-upload "Cache-Control: public, max-age=31536000, immutable"
 
                 Giữ nguyên tên thư mục và tên file: database tham chiếu ảnh theo đúng các đường dẫn này.
-                """;
+                """.formatted(scope);
     }
 
     static String missingImages(List<String> missing, List<String> failed) {

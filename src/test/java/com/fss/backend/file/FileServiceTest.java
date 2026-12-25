@@ -71,7 +71,7 @@ class FileServiceTest {
         FileDocument doc = created.getValue();
         assertEquals(FileStatus.UPLOADING, doc.status());
         assertEquals("r2", doc.storageProvider());
-        assertTrue(doc.path().matches("\\d{4}-\\d{2}-\\d{2}/[0-9a-f-]{36}-anh-giay-dep\\.png"), doc.path());
+        assertTrue(doc.path().matches("\\d{4}/(0[1-9]|1[0-2])/\\d{2}/[0-9a-f-]{36}-anh-giay-dep\\.png"), doc.path());
         assertEquals(doc.id().toString(), result.get("fileId"));
         assertTrue(UUID.fromString(result.get("fileId")) != null);
         assertEquals(doc.path(), result.get("path"));

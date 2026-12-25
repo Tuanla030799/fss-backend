@@ -161,6 +161,7 @@ class BackupIntegrationTest extends MongoIntegrationTest {
             assertTrue(file.get("url").asText().endsWith("/" + kept), file.get("url").asText());
             assertTrue(file.get("sizeBytes").asLong() > 0);
         }
+        assertTrue(data.get("month").isNull());
         // The archive written by the server holds exactly the listed images that can be read.
         Map<String, byte[]> zip = download("IMAGES");
         assertTrue(zip.containsKey("files/" + kept));
@@ -168,6 +169,49 @@ class BackupIntegrationTest extends MongoIntegrationTest {
         mvc.perform(get(IMAGES)).andExpect(status().isUnauthorized());
         adminToken = tokenFor("STAFF");
         mvc.perform(admin(get(IMAGES))).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    }
+
+    @Test
+    void imagesCanBeBackedUpOneMonthAtATime() throws Exception {
+        String current = uploadImage(TestImages.png(20, 10, false), "this-month.png").get("path").asText();
+        assertTrue(current.matches("\\d{4}/\\d{2}/\\d{2}/.+"), "uploads go to year/month/day folders: " + current);
+        String month = current.substring(0, 4) + "-" + current.substring(5, 7);
+        // A file from before the folders were split by month.
+        String older = "2019-03-09/" + UUID.randomUUID() + "-older.png";
+        Path uploads = Path.of("build/tmp/it-uploads");
+        Files.createDirectories(uploads.resolve(older).getParent());
+        Files.write(uploads.resolve(older), TestImages.png(10, 10, false));
+        mongo.getCollection("files").insertOne(new Document("_id", UUID.randomUUID()).append("path", older)
+                .append("objectKey", older).append("status", "ACTIVE").append("sizeBytes", 123L));
+
+        JsonNode months = body(mvc.perform(admin(get(SUMMARY))).andExpect(status().isOk()).andReturn()).at("/data/imageMonths");
+        assertEquals(month, months.get(0).get("month").asText(), "newest month first");
+        assertTrue(months.get(0).get("images").asLong() >= 1 && months.get(0).get("imageBytes").asLong() > 0);
+        JsonNode march = null;
+        for (JsonNode one : months) if (one.get("month").asText().equals("2019-03")) march = one;
+        assertEquals(1, march.get("images").asLong());
+        assertEquals(123, march.get("imageBytes").asLong());
+
+        JsonNode list = body(mvc.perform(admin(get(IMAGES).param("month", "2019-03"))).andExpect(status().isOk()).andReturn()).get("data");
+        assertEquals("2019-03", list.get("month").asText());
+        assertEquals(java.util.List.of(older), list.get("files").findValuesAsText("path"));
+        assertTrue(list.get("guide").asText().contains("tháng 03/2019"));
+
+        MvcResult ticket = mvc.perform(admin(jsonBody(post(TICKETS), Map.of("type", "IMAGES", "month", "2019-03"))))
+                .andExpect(status().isOk()).andReturn();
+        MvcResult download = mvc.perform(get(DOWNLOAD).param("ticket", body(ticket).at("/data/ticket").asText()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", containsString("thepocketshoes-images-thang-2019-03-")))
+                .andReturn();
+        Map<String, byte[]> zip = unzip(download.getResponse().getContentAsByteArray());
+        assertEquals(java.util.List.of("files/" + older), zip.keySet().stream().filter(name -> name.startsWith("files/")).toList());
+        assertEquals("2019-03", json.readTree(zip.get("manifest.json")).get("month").asText());
+        assertTrue(download("IMAGES").containsKey("files/" + current), "the full backup still holds every month");
+
+        for (String invalid : new String[]{"2019-13", "2019-3", "03/2019", ""}) {
+            mvc.perform(admin(get(IMAGES).param("month", invalid))).andExpect(status().isBadRequest());
+            mvc.perform(admin(jsonBody(post(TICKETS), Map.of("type", "IMAGES", "month", invalid)))).andExpect(status().isBadRequest());
+        }
     }
 
     @Test

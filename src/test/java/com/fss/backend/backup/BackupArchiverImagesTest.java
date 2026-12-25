@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,7 +70,7 @@ class BackupArchiverImagesTest {
         for (int i = 10; i < 40; i++) storage.broken.add("2026/img-" + i + ".jpg");
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        assertThrows(IOException.class, () -> archiver(files, storage).writeImages(out));
+        assertThrows(IOException.class, () -> archiver(files, storage).writeImages(out, null));
         // The archive was not finished, so it cannot pass for a complete backup.
         assertThrows(Exception.class, () -> new java.util.zip.ZipFile(tempFile(out.toByteArray())).close());
         assertTrue(storage.reads.get() < 40 * 2, "reading stops instead of trying every image: " + storage.reads.get());
@@ -77,19 +78,56 @@ class BackupArchiverImagesTest {
 
     private static byte[] write(List<FileDocument> files, FileStorage storage) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        archiver(files, storage).writeImages(out);
+        archiver(files, storage).writeImages(out, null);
         return out.toByteArray();
     }
 
     private static BackupArchiver archiver(List<FileDocument> files, FileStorage storage) {
         MongoTemplate mongo = mock(MongoTemplate.class);
         when(mongo.find(any(Query.class), eq(FileDocument.class))).thenReturn(files);
-        return new BackupArchiver(mongo, storage);
+        return new BackupArchiver(mongo, storage, "Asia/Ho_Chi_Minh");
+    }
+
+    @Test
+    void monthComesFromTheUploadFolderOfEitherLayoutAndElseFromTheCreationTime() throws Exception {
+        List<FileDocument> files = List.of(
+                file("2026-11-30/old-layout.jpg", 100L, null),
+                file("2026/11/02/new-layout.jpg", 20L, null),
+                file("2026/12/01/december.jpg", 7L, null),
+                // No date folder: 30 Nov 18:30 UTC is already 1 December in Vietnam.
+                file("legacy/no-folder.jpg", 5L, Instant.parse("2026-11-30T18:30:00Z")),
+                file("legacy/unknown.jpg", 1L, null),
+                // The folder wins over the creation time, so the month matches what is seen in the bucket.
+                file("2025/01/15/moved.jpg", null, Instant.parse("2026-12-10T00:00:00Z")));
+        BackupArchiver archiver = archiver(files, new SlowStorage());
+
+        assertEquals(List.of("2026-11-30/old-layout.jpg", "2026/11/02/new-layout.jpg"),
+                archiver.imageFiles("2026-11").stream().map(FileDocument::path).toList());
+        assertEquals(List.of("2026/12/01/december.jpg", "legacy/no-folder.jpg"),
+                archiver.imageFiles("2026-12").stream().map(FileDocument::path).toList());
+        assertEquals(6, archiver.imageFiles(null).size());
+        assertEquals(List.of(), archiver.imageFiles("2024-01"));
+        assertEquals(List.of(new BackupDtos.ImageMonthSummary("2026-12", 2, 12),
+                new BackupDtos.ImageMonthSummary("2026-11", 2, 120),
+                new BackupDtos.ImageMonthSummary("2025-01", 1, 0)), archiver.imageMonths());
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        archiver.writeImages(out, "2026-11");
+        Map<String, byte[]> zip = unzip(out.toByteArray());
+        assertEquals(List.of("files/2026-11-30/old-layout.jpg", "files/2026/11/02/new-layout.jpg"),
+                zip.keySet().stream().filter(name -> name.startsWith("files/")).toList());
+        assertTrue(new String(zip.get("HUONG-DAN-KHOI-PHUC.txt"), StandardCharsets.UTF_8)
+                .contains("Bản này chỉ gồm ảnh tải lên trong tháng 11/2026, không phải toàn bộ ảnh."));
+        assertTrue(new String(zip.get("manifest.json"), StandardCharsets.UTF_8).contains("\"month\": \"2026-11\""));
     }
 
     private static FileDocument file(String path) {
-        return new FileDocument(UUID.randomUUID(), path, null, "r2", "ACTIVE", "image/jpeg", null, null, null, null, null,
-                null, null, null, null, null, null);
+        return file(path, null, null);
+    }
+
+    private static FileDocument file(String path, Long sizeBytes, Instant createdAt) {
+        return new FileDocument(UUID.randomUUID(), path, null, "r2", "ACTIVE", "image/jpeg", sizeBytes, null, null, null, null,
+                createdAt, null, null, null, null, null);
     }
 
     private static Map<String, byte[]> unzip(byte[] bytes) throws IOException {

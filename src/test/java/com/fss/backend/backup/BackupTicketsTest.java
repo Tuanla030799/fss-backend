@@ -34,11 +34,12 @@ class BackupTicketsTest {
     @Test
     void ticketWorksOnceBeforeItExpires() {
         UUID admin = UUID.randomUUID();
-        String ticket = tickets.issue(BackupType.IMAGES, admin);
+        String ticket = tickets.issue(BackupType.IMAGES, "2026-12", admin);
         now = now.plus(BackupTickets.TTL).minusMillis(1);
 
         BackupTickets.Grant grant = tickets.redeem(ticket);
         assertEquals(BackupType.IMAGES, grant.type());
+        assertEquals("2026-12", grant.month());
         assertEquals(admin, grant.adminId());
         assertNull(tickets.redeem(ticket), "already used");
         assertNull(tickets.redeem("unknown"));
@@ -46,7 +47,7 @@ class BackupTicketsTest {
 
     @Test
     void expiredTicketIsRejected() {
-        String ticket = tickets.issue(BackupType.DATABASE, UUID.randomUUID());
+        String ticket = tickets.issue(BackupType.DATABASE, null, UUID.randomUUID());
         now = now.plus(BackupTickets.TTL).plus(Duration.ofMillis(1));
         assertNull(tickets.redeem(ticket));
     }
