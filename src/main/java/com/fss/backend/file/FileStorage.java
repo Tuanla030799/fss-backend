@@ -15,5 +15,8 @@ public interface FileStorage {
 
     void put(String objectKey, byte[] bytes, String contentType) throws IOException;
 
+    /** The whole object, or {@code null} when it does not exist. Uploads are size-limited, so it fits in memory. */
+    byte[] read(String objectKey) throws IOException;
+
     void delete(String objectKey) throws IOException;
 }

@@ -247,7 +247,19 @@ liệt kê trong báo cáo. Giữ lại zip gốc làm bản lưu trữ.
   frontend về VM cũ (nhánh `dev` trước khi merge, hoặc tag release cũ). Lưu ý: đơn hàng/thay đổi phát sinh trên MongoDB
   sau khi chuyển sẽ **không** tự quay về PostgreSQL — cần xuất tay nếu rollback sau khi đã nhận đơn.
 - **R2:** object không bị xóa khi rollback; local `uploads/` vẫn còn nguyên.
-- **MongoDB:** trước các thay đổi lớn hãy `mongodump --uri "$MONGODB_URI"` (gói Atlas miễn phí không có backup tự động).
+- **MongoDB:** gói Atlas miễn phí không có backup tự động. Trước các thay đổi lớn hãy tải bản sao ở trang quản trị → **Sao lưu dữ
+  liệu** (hoặc `mongodump --uri "$MONGODB_URI"`).
+
+### Khôi phục từ bản sao lưu của trang quản trị
+Giải nén file ZIP rồi chạy trong thư mục đó (file `HUONG-DAN-KHOI-PHUC.txt` có sẵn lệnh đúng tên database):
+
+```bash
+# Database: --drop thay toàn bộ dữ liệu hiện có của từng collection. Tải bản sao hiện tại trước khi chạy.
+mongorestore --uri="$MONGODB_URI" --db=fss --drop dump/fss
+# Ảnh: chỉ thêm file thiếu hoặc khác, không xóa. Remote `r2` tạo theo https://developers.cloudflare.com/r2/examples/rclone/
+rclone copy files r2:<bucket>/files --progress --header-upload "Cache-Control: public, max-age=31536000, immutable"
+```
+Khôi phục database xong thì đăng nhập lại trang quản trị (phiên đăng nhập không được sao lưu).
 
 ## 8. Giới hạn còn lại / việc nên làm tiếp
 - Spring Boot 3.3.x đã hết hỗ trợ OSS; nên nâng lên dòng 3.5.x/4.x trong một thay đổi riêng (driver MongoDB đã được

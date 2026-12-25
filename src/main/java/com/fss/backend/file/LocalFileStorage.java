@@ -56,6 +56,12 @@ public class LocalFileStorage implements FileStorage {
     }
 
     @Override
+    public byte[] read(String objectKey) throws IOException {
+        Path source = resolve(objectKey);
+        return Files.isRegularFile(source) ? Files.readAllBytes(source) : null;
+    }
+
+    @Override
     public void delete(String objectKey) throws IOException {
         Files.deleteIfExists(resolve(objectKey));
     }

@@ -1,0 +1,116 @@
+package com.fss.backend.backup;
+
+import com.fss.backend.auth.AdminUser;
+import com.fss.backend.auth.AuthRepository;
+import com.fss.backend.auth.CurrentAdmin;
+import com.fss.backend.common.ApiException;
+import com.fss.backend.common.ErrorCode;
+import com.fss.backend.file.FileDocument;
+import org.bson.Document;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.Aggregation;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.time.Clock;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static com.fss.backend.backup.BackupDtos.Summary;
+import static com.fss.backend.backup.BackupDtos.Ticket;
+
+@Service
+public class BackupService {
+    private static final Logger log = LoggerFactory.getLogger(BackupService.class);
+    /** {@code super_admin} is the bootstrap account, {@code ADMIN} is the role assigned in the admin UI. */
+    private static final List<String> ALLOWED_ROLES = List.of("super_admin", "ADMIN");
+
+    private final BackupArchiver archiver;
+    private final MongoTemplate mongo;
+    private final AuthRepository admins;
+    private final CurrentAdmin currentAdmin;
+    private final BackupTickets tickets = new BackupTickets(Clock.systemUTC());
+    /** One at a time: a backup keeps a request thread and storage bandwidth busy for minutes on a small dyno. */
+    private final AtomicBoolean running = new AtomicBoolean();
+
+    BackupService(BackupArchiver archiver, MongoTemplate mongo, AuthRepository admins, CurrentAdmin currentAdmin) {
+        this.archiver = archiver;
+        this.mongo = mongo;
+        this.admins = admins;
+        this.currentAdmin = currentAdmin;
+    }
+
+    public Summary summary() {
+        requireFullAdmin(currentAdmin.idOrNull());
+        List<String> collections = archiver.collections();
+        long documents = collections.stream().mapToLong(name -> mongo.getCollection(name).estimatedDocumentCount()).sum();
+        Document files = mongo.aggregate(Aggregation.newAggregation(
+                Aggregation.match(BackupArchiver.storedFiles()),
+                Aggregation.group().count().as("images").sum("sizeBytes").as("bytes")
+        ), FileDocument.class, Document.class).getUniqueMappedResult();
+        long images = files == null ? 0 : ((Number) files.get("images")).longValue();
+        long bytes = files == null ? 0 : ((Number) files.get("bytes")).longValue();
+        return new Summary(collections.size(), documents, images, bytes, running.get());
+    }
+
+    public Ticket issueTicket(BackupType type) {
+        UUID adminId = currentAdmin.idOrNull();
+        requireFullAdmin(adminId);
+        // Checked here too, so the usual case is reported in the admin page and not by the download itself.
+        if (running.get()) throw inProgress();
+        return new Ticket(tickets.issue(type, adminId), BackupTickets.TTL.toSeconds());
+    }
+
+    BackupTickets.Grant redeem(String ticket) {
+        BackupTickets.Grant grant = tickets.redeem(ticket);
+        if (grant == null) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.BACKUP_TICKET_INVALID,
+                    "Liên kết tải đã hết hạn hoặc đã được dùng. Hãy quay lại trang quản trị và bấm tải lại.");
+        }
+        requireFullAdmin(grant.adminId());
+        return grant;
+    }
+
+    /** Reserves the single backup slot; every successful call must be followed by {@link #stream}. */
+    void start() {
+        if (!running.compareAndSet(false, true)) throw inProgress();
+    }
+
+    void stream(BackupTickets.Grant grant, OutputStream out) {
+        long startedAt = System.currentTimeMillis();
+        log.info("Backup started type={} adminId={}", grant.type(), grant.adminId());
+        try {
+            switch (grant.type()) {
+                case DATABASE -> archiver.writeDatabase(out);
+                case IMAGES -> archiver.writeImages(out);
+            }
+            log.info("Backup finished type={} adminId={} ({} ms)", grant.type(), grant.adminId(),
+                    System.currentTimeMillis() - startedAt);
+        } catch (ClientGoneException ex) {
+            log.info("Backup download cancelled by the client type={}", grant.type());
+        } catch (IOException | RuntimeException ex) {
+            log.error("Backup failed type={}", grant.type(), ex);
+            throw new BackupStreamException("Backup failed", ex);
+        } finally {
+            running.set(false);
+        }
+    }
+
+    private void requireFullAdmin(UUID adminId) {
+        AdminUser admin = adminId == null ? null : admins.findAdminById(adminId);
+        if (admin == null || ALLOWED_ROLES.stream().noneMatch(role -> role.equalsIgnoreCase(admin.role()))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, ErrorCode.ACCESS_DENIED,
+                    "Chỉ tài khoản Quản trị viên được sao lưu dữ liệu.");
+        }
+    }
+
+    private static ApiException inProgress() {
+        return new ApiException(HttpStatus.CONFLICT, ErrorCode.BACKUP_IN_PROGRESS,
+                "Đang có một lượt sao lưu khác chạy, vui lòng chờ tải xong rồi thử lại.");
+    }
+}

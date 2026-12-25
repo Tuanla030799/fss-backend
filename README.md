@@ -17,6 +17,7 @@ Hướng dẫn triển khai đầy đủ (MongoDB Atlas, Cloudflare R2, Heroku, 
 - `content/banner|blog|collection|page|faq|html` (HTML TinyMCE đã sanitize, theo dõi ảnh trong HTML). `page`: trang nội dung
   admin soạn (giới thiệu, cách mua hàng và vận chuyển), `faq`: câu hỏi thường gặp.
 - `analytics`: thống kê truy cập website cho admin, đọc từ Google Analytics 4 (GA4 Data API).
+- `backup`: admin tải bản sao database (định dạng `mongodump`) và ảnh dạng ZIP.
 - `shared/mongo`: cấu hình MongoDB, index, seed master data, transaction runner.
 - `migration-tool/` (Gradle subproject, **không** nằm trong jar deploy): chuyển PostgreSQL cũ → MongoDB và `uploads/` → R2.
 
@@ -88,6 +89,7 @@ Không đổi so với bản PostgreSQL (cùng path, request, response, định 
   orders (+status, payment, shipping, status-history), landing-banners, coupons, collections, blogs, pages, faqs, users,
   customers.
 - `GET /api/admin/analytics/traffic?days=30`: thống kê truy cập website.
+- `GET /api/admin/backups`, `POST /api/admin/backups/tickets`, `GET /api/backups/download?ticket=…`: sao lưu dữ liệu.
 
 ## Triển khai cũ (Google Cloud VM)
 `docker-compose.prod.yml`, `scripts/*.sh`, `.github/workflows/deploy-dev.yml` và `docs/deploy-google-cloud-vm.md`

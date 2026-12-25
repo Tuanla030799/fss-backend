@@ -6,9 +6,12 @@ import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 import java.io.IOException;
+import java.time.Duration;
 
 /**
  * Cloudflare R2 storage through the S3-compatible API (not the Cloudflare Images product). Objects are public only
@@ -19,6 +22,9 @@ public class R2FileStorage implements FileStorage {
     private static final Logger log = LoggerFactory.getLogger(R2FileStorage.class);
     /** Uploaded names are unique (UUID prefix), so objects never change and can be cached for a year. */
     static final String CACHE_CONTROL = "public, max-age=31536000, immutable";
+
+    /** Total time for one read including SDK retries. */
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(20);
 
     private final S3Client client;
     private final String bucket;
@@ -53,6 +59,21 @@ public class R2FileStorage implements FileStorage {
             log.info("File stored provider=r2 key={} size={}", objectKey, bytes.length);
         } catch (SdkException ex) {
             throw new IOException("R2 upload failed: " + ex.getMessage(), ex);
+        }
+    }
+
+    @Override
+    public byte[] read(String objectKey) throws IOException {
+        try {
+            return client.getObjectAsBytes(GetObjectRequest.builder()
+                    .bucket(bucket)
+                    .key(objectKey)
+                    .overrideConfiguration(config -> config.apiCallTimeout(READ_TIMEOUT))
+                    .build()).asByteArrayUnsafe();
+        } catch (NoSuchKeyException ex) {
+            return null;
+        } catch (SdkException ex) {
+            throw new IOException("R2 read failed: " + ex.getMessage(), ex);
         }
     }
 

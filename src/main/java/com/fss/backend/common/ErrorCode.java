@@ -86,7 +86,9 @@ public enum ErrorCode {
 
     // Admin tools
     LOG_STREAM_LIMIT_REACHED,
-    ANALYTICS_UNAVAILABLE;
+    ANALYTICS_UNAVAILABLE,
+    BACKUP_IN_PROGRESS,
+    BACKUP_TICKET_INVALID;
 
     /** Generic code for errors that only carry an HTTP status (framework exceptions, legacy call sites). */
     public static ErrorCode forStatus(HttpStatusCode status) {

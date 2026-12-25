@@ -34,9 +34,9 @@ Lỗi:
 | 200 | Thành công. Kể cả `POST /coupons/validate` khi mã không dùng được (xem mục 6). |
 | 400 | Request sai: validate (`VALIDATION_ERROR`), JSON hỏng (`INVALID_REQUEST_BODY`), id tham chiếu trong body không tồn tại (vd. `CATEGORY_NOT_FOUND` khi tạo sản phẩm), quy tắc nghiệp vụ (`OUT_OF_STOCK`, `COUPON_EXPIRED`...), sai mật khẩu hoặc refresh token (`AUTH_INVALID_CREDENTIALS`, `AUTH_REFRESH_TOKEN_INVALID`). |
 | 401 | Chỉ với API admin: thiếu token (`AUTH_REQUIRED`), token sai hoặc hết hạn (`AUTH_TOKEN_INVALID`). FE gọi refresh khi gặp 401. |
-| 403 | `ACCESS_DENIED` |
+| 403 | `ACCESS_DENIED`, `BACKUP_TICKET_INVALID` |
 | 404 | Tài nguyên ở **path** không tồn tại hoặc đã xoá: `/products/{slug}`, `/blogs/{slug}`, `/collections/{slug}`, `/pages/{key}`, `/admin/.../{id}`. Dùng để hiển thị trang 404. |
-| 409 | Trùng giá trị duy nhất (`SLUG_ALREADY_EXISTS`, `SKU_CODE_ALREADY_EXISTS`, `EMAIL_ALREADY_EXISTS`, `PHONE_ALREADY_EXISTS`...) hoặc ghi đồng thời (`CONCURRENT_UPDATE`, có thể thử lại). |
+| 409 | Trùng giá trị duy nhất (`SLUG_ALREADY_EXISTS`, `SKU_CODE_ALREADY_EXISTS`, `EMAIL_ALREADY_EXISTS`, `PHONE_ALREADY_EXISTS`...) hoặc ghi đồng thời (`CONCURRENT_UPDATE`, có thể thử lại). Đang có lượt sao lưu khác: `BACKUP_IN_PROGRESS`. |
 | 413 / 415 / 429 / 503 | `FILE_TOO_LARGE`/`PAYLOAD_TOO_LARGE`, `FILE_TYPE_NOT_SUPPORTED`/`UNSUPPORTED_MEDIA_TYPE`, `LOG_STREAM_LIMIT_REACHED`, `STORAGE_UNAVAILABLE`/`SERVER_BUSY`/`ANALYTICS_UNAVAILABLE`. |
 | 500 | `INTERNAL_ERROR` |
 
@@ -53,7 +53,7 @@ Nguồn: `src/main/java/com/fss/backend/common/ErrorCode.java`.
 | File | `FILE_NOT_FOUND`, `FILE_UNAVAILABLE`, `FILE_EMPTY`, `FILE_TYPE_NOT_SUPPORTED`, `FILE_TOO_LARGE`, `IMAGE_TOO_LARGE`, `IMAGE_CORRUPTED`, `STORAGE_UNAVAILABLE`, `SERVER_BUSY` |
 | Khách hàng, đơn hàng | `CUSTOMER_NOT_FOUND`, `PHONE_ALREADY_EXISTS`, `ORDER_NOT_FOUND`, `SKU_UNAVAILABLE`, `OUT_OF_STOCK` |
 | Mã giảm giá | `COUPON_NOT_FOUND`, `COUPON_INVALID`, `COUPON_NOT_STARTED`, `COUPON_EXPIRED`, `COUPON_USAGE_LIMIT_REACHED`, `COUPON_MIN_SUBTOTAL`, `COUPON_CODE_ALREADY_EXISTS` |
-| Công cụ admin | `LOG_STREAM_LIMIT_REACHED`, `ANALYTICS_UNAVAILABLE` |
+| Công cụ admin | `LOG_STREAM_LIMIT_REACHED`, `ANALYTICS_UNAVAILABLE`, `BACKUP_IN_PROGRESS`, `BACKUP_TICKET_INVALID` |
 
 Các mã cho khách đã có message tiếng Việt, FE có thể hiển thị luôn:
 - `OUT_OF_STOCK`: `Sản phẩm "<tên>" không đủ số lượng trong kho.`
@@ -492,3 +492,25 @@ heroku config:set -a <app-name> \
 
 `GA4_SERVICE_ACCOUNT_JSON` nhận nội dung file JSON hoặc base64 của nó. File key là bí mật: không commit, không gửi cho
 người khác; đặt biến xong thì xoá file. Nếu lộ, xoá key trong Google Cloud rồi tạo key mới.
+
+## 16. Sao lưu dữ liệu
+
+Chỉ tài khoản có vai trò `ADMIN` hoặc `super_admin` (đọc từ database, không phải từ token); vai trò khác nhận 403
+`ACCESS_DENIED`. Mỗi lúc chỉ chạy một lượt sao lưu; gọi thêm trả 409 `BACKUP_IN_PROGRESS`.
+
+- `GET /admin/backups` → `{ "collections": 19, "documents": 21849, "images": 1800, "imageBytes": 335491200, "running": false }`
+- `POST /admin/backups/tickets` với `{ "type": "DATABASE" | "IMAGES" }` → `{ "ticket": "…", "expiresInSeconds": 60 }`
+- `GET /backups/download?ticket=…`: trả thẳng file ZIP (`Content-Disposition: attachment`, không có `Content-Length`). Không
+  cần header `Authorization` để trình duyệt tự tải được; vé chỉ dùng một lần. Vé sai, hết hạn hoặc đã dùng: 403
+  `BACKUP_TICKET_INVALID`.
+
+Nội dung file:
+
+- `DATABASE`: `dump/<db>/<collection>.bson` và `.metadata.json` (index), đúng định dạng của `mongodump`. Không có
+  `refresh_tokens` (phiên đăng nhập).
+- `IMAGES`: `files/<path>`, trùng key trên R2. Ảnh có trong database nhưng không đọc được thì ghi vào `ANH-BI-THIEU.txt`.
+- Cả hai có `HUONG-DAN-KHOI-PHUC.txt` và kết thúc bằng `manifest.json`. Lỗi giữa chừng thì kết nối bị ngắt và ZIP không mở
+  được, nên không nhầm bản thiếu với bản đủ.
+
+File chứa dữ liệu khách hàng: không lưu lên bucket R2 của ảnh vì bucket đó công khai. Cách khôi phục:
+[deploy-heroku-mongodb-r2.md](deploy-heroku-mongodb-r2.md), mục 7.

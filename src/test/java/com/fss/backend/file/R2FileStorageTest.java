@@ -38,6 +38,14 @@ class R2FileStorageTest {
             byte[] body = exchange.getRequestBody().readAllBytes();
             requests.add(Map.of("method", exchange.getRequestMethod(), "path", exchange.getRequestURI().getRawPath(),
                     "headers", exchange.getRequestHeaders(), "body", body));
+            if ("GET".equals(exchange.getRequestMethod())) {
+                boolean exists = !exchange.getRequestURI().getPath().endsWith("missing.jpg");
+                byte[] content = exists ? new byte[]{9, 8, 7} : "<Error><Code>NoSuchKey</Code></Error>".getBytes();
+                exchange.sendResponseHeaders(exists ? 200 : 404, content.length);
+                exchange.getResponseBody().write(content);
+                exchange.close();
+                return;
+            }
             int status = "DELETE".equals(exchange.getRequestMethod()) ? deleteStatus.get() : 200;
             if ("PUT".equals(exchange.getRequestMethod())) exchange.getResponseHeaders().add("ETag", "\"abc\"");
             exchange.sendResponseHeaders(status, -1);
@@ -75,6 +83,14 @@ class R2FileStorageTest {
         assertNull(headers.getFirst("Content-Encoding"), "aws-chunked encoding is not supported by R2");
         assertFalse(headers.keySet().stream().anyMatch(h -> h.toLowerCase().startsWith("x-amz-checksum-")),
                 "optional CRC checksums must not be sent: " + headers.keySet());
+    }
+
+    @Test
+    void readReturnsTheObjectOrNullWhenItIsMissing() throws Exception {
+        R2FileStorage storage = new R2FileStorage(client, "shoes", FileUrlService.FILES_PREFIX);
+        assertArrayEquals(new byte[]{9, 8, 7}, storage.read("files/a.jpg"));
+        assertEquals("/shoes/files/a.jpg", requests.get(0).get("path"));
+        assertNull(storage.read("files/missing.jpg"));
     }
 
     @Test

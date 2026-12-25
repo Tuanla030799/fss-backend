@@ -1,0 +1,68 @@
+package com.fss.backend.backup;
+
+import com.fss.backend.common.ApiResponse;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.io.IOException;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+@RestController
+@RequestMapping("/api")
+public class BackupController {
+    private static final ZoneId SHOP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final DateTimeFormatter TIMESTAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm");
+
+    private final BackupService service;
+
+    public BackupController(BackupService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/admin/backups")
+    public ApiResponse<BackupDtos.Summary> summary() {
+        return ApiResponse.ok("OK", service.summary());
+    }
+
+    @PostMapping("/admin/backups/tickets")
+    public ApiResponse<BackupDtos.Ticket> ticket(@Valid @RequestBody BackupDtos.TicketRequest request) {
+        return ApiResponse.ok("OK", service.issueTicket(request.type()));
+    }
+
+    /**
+     * Outside {@code /api/admin/**} because it is authorized by the one-time ticket, not by a bearer token. Written on
+     * the request thread: a StreamingResponseBody would be cut by the async request timeout.
+     */
+    @GetMapping("/backups/download")
+    public void download(@RequestParam String ticket, HttpServletResponse response) throws IOException {
+        BackupTickets.Grant grant = service.redeem(ticket);
+        var out = response.getOutputStream();
+        service.start();
+        String name = "thepocketshoes-" + grant.type().name().toLowerCase(Locale.ROOT) + "-"
+                + ZonedDateTime.now(SHOP_ZONE).format(TIMESTAMP) + ".zip";
+        response.setContentType("application/zip");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString());
+        service.stream(grant, out);
+    }
+
+    /**
+     * Rethrown past the global handler, which would append a JSON error to the archive and end the response normally.
+     * Tomcat closes the connection instead, so the browser reports a failed download.
+     */
+    @ExceptionHandler(BackupStreamException.class)
+    void abortConnection(BackupStreamException ex) {
+        throw ex;
+    }
+}
