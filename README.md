@@ -18,7 +18,7 @@ Hướng dẫn triển khai đầy đủ (MongoDB Atlas, Cloudflare R2, Heroku, 
   admin soạn (giới thiệu, cách mua hàng và vận chuyển), `faq`: câu hỏi thường gặp.
 - `analytics`: thống kê truy cập website cho admin, đọc từ Google Analytics 4 (GA4 Data API).
 - `notification`: báo đơn hàng mới, lượt tải bản sao lưu và lỗi (dòng log ERROR) vào nhóm Telegram.
-- `backup`: admin tải bản sao database (định dạng `mongodump`) và ảnh dạng ZIP.
+- `backup`: admin tải bản sao database (định dạng `mongodump`) và ảnh dạng ZIP; tự sao lưu lên Google Drive theo lịch.
 - `shared/mongo`: cấu hình MongoDB, index, seed master data, transaction runner.
 - `migration-tool/` (Gradle subproject, **không** nằm trong jar deploy): chuyển PostgreSQL cũ → MongoDB và `uploads/` → R2.
 
@@ -71,6 +71,7 @@ in-process (định dạng request), chưa kiểm tra với bucket R2 thật.
 | `APP_FILE_CLEANUP_INACTIVE_TTL` | | Thời gian giữ file chưa dùng trước khi xóa (mặc định `PT24H`) |
 | `GA4_PROPERTY_ID`, `GA4_SERVICE_ACCOUNT_JSON` | | Thống kê truy cập từ Google Analytics 4 (Property ID dạng số; key JSON của service account, JSON thô hoặc base64). Để trống = tắt. Các bước tạo: [docs/API.md](docs/API.md) mục 15 |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | Báo đơn hàng mới, lượt tải bản sao lưu và lỗi vào nhóm Telegram. Để trống = tắt. Thiết lập bằng `python3 scripts/telegram-setup.py`, xem [tài liệu deploy](docs/deploy-heroku-mongodb-r2.md) mục 4 |
+| `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN` | | Tự sao lưu lên Google Drive của shop: database mỗi tuần, ảnh mỗi tháng. Để trống = tắt. Thiết lập bằng `python3 scripts/google-drive-setup.py`, xem [tài liệu deploy](docs/deploy-heroku-mongodb-r2.md) mục 4 |
 | `ORDER_MAX_PER_IP_PER_HOUR`, `ORDER_MAX_PER_PHONE_PER_DAY` | | Chống đơn ảo: số đơn tối đa mỗi IP trong 1 giờ (mặc định 5) và mỗi số điện thoại trong 24 giờ (mặc định 3). `0` = tắt |
 | `APP_IMAGE_MAX_CONCURRENT` | | Số ảnh xử lý đồng thời (mặc định 2) |
 | `APP_IMAGE_MAX_PIXELS` | | Giới hạn tổng pixel trước khi decode (mặc định 40 000 000) |

@@ -12,6 +12,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Texts sent to the shop's Telegram group (plain text, Vietnamese). */
 final class TelegramMessages {
@@ -88,6 +89,27 @@ final class TelegramMessages {
         line(text, "Địa chỉ IP", clientAddress, MAX_SHORT_FIELD_LENGTH);
         text.append("\nNếu không phải người của shop, hãy đổi mật khẩu tài khoản này ngay.");
         return truncate(text.toString(), MAX_LENGTH);
+    }
+
+    static String backupUploaded(String startedBy, Map<String, Long> files, Instant at, ZoneId zone) {
+        StringBuilder text = new StringBuilder("☁️ Đã sao lưu lên Google Drive\n");
+        text.append("Kiểu chạy: ").append(hasText(startedBy) ? "thủ công, " + truncate(startedBy.trim(), MAX_CONTACT_LENGTH) : "tự động")
+                .append('\n');
+        text.append("Thời gian: ").append(DATE_TIME.format(at.atZone(zone))).append('\n');
+        int listed = 0;
+        for (Map.Entry<String, Long> file : files.entrySet()) {
+            if (listed++ == MAX_ITEMS) break;
+            text.append("- ").append(truncate(file.getKey(), MAX_SHORT_FIELD_LENGTH)).append(" (").append(megabytes(file.getValue())).append(")\n");
+        }
+        if (files.size() > MAX_ITEMS) text.append("… và ").append(files.size() - MAX_ITEMS).append(" file khác\n");
+        return truncate(text.toString().stripTrailing(), MAX_LENGTH);
+    }
+
+    private static String megabytes(Long bytes) {
+        double megabytes = (bytes == null ? 0 : bytes) / 1024.0 / 1024.0;
+        DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.ROOT);
+        symbols.setDecimalSeparator(',');
+        return new DecimalFormat(megabytes < 10 ? "0.0" : "0", symbols).format(megabytes) + " MB";
     }
 
     static String money(BigDecimal amount) {

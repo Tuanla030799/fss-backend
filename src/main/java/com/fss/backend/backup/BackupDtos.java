@@ -3,6 +3,7 @@ package com.fss.backend.backup;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
+import java.time.Instant;
 import java.util.List;
 
 public final class BackupDtos {
@@ -11,7 +12,29 @@ public final class BackupDtos {
 
     /** {@code imageMonths}: the months an image backup can be limited to, newest first. */
     public record Summary(int collections, long documents, long images, long imageBytes, boolean running,
-                          List<ImageMonthSummary> imageMonths) {}
+                          List<ImageMonthSummary> imageMonths, DriveStatus drive) {}
+
+    /**
+     * Automatic backups to Google Drive. {@code lastDatabaseDay} ({@code yyyy-MM-dd}, shop time) is the last day whose
+     * database backup reached Drive; the next automatic one is due {@code databaseIntervalDays} days later, from
+     * {@code databaseHour} on. {@code folderUrl} is known after the first run.
+     */
+    public record DriveStatus(boolean configured, boolean running, String folderUrl, String lastDatabaseDay,
+                              int databaseHour, int databaseIntervalDays, int databaseRetention, DriveRun lastRun) {}
+
+    /** {@code trigger}: {@code SCHEDULED} or {@code MANUAL}. {@code files}: what this run uploaded. */
+    public record DriveRun(String trigger, Instant startedAt, Instant finishedAt, boolean ok, String message,
+                           List<DriveUploadedFile> files) {}
+
+    public record DriveUploadedFile(String name, long sizeBytes) {}
+
+    /**
+     * One line of the Drive backup history. {@code status}: {@code RUNNING}, {@code SUCCESS} or {@code FAILED}.
+     * {@code requestedBy} is the admin account of a manual run, {@code null} for a scheduled one. {@code message} and
+     * {@code finishedAt} are {@code null} while the run is under way.
+     */
+    public record DriveRunRecord(String id, String trigger, String status, String requestedBy, Instant startedAt,
+                                 Instant finishedAt, String message, List<DriveUploadedFile> files, long totalBytes) {}
 
     /** {@code month} is {@code yyyy-MM}. */
     public record ImageMonthSummary(String month, long images, long imageBytes) {}

@@ -112,6 +112,22 @@ class TelegramMessagesTest {
                 "long values are cut and a missing address is left out");
     }
 
+    @Test
+    void driveBackupListsTheUploadedFilesAndWhoStartedIt() {
+        java.util.Map<String, Long> files = new java.util.LinkedHashMap<>();
+        files.put("database-2026-12-25-0300.zip", 3_355_443L);
+        files.put("images-2026-11.zip", 47_185_920L);
+        Instant at = Instant.parse("2026-12-25T08:40:00Z");
+
+        assertEquals("""
+                ☁️ Đã sao lưu lên Google Drive
+                Kiểu chạy: thủ công, Chủ Shop (owner@example.com)
+                Thời gian: 25/12/2026 15:40
+                - database-2026-12-25-0300.zip (3,2 MB)
+                - images-2026-11.zip (45 MB)""", TelegramMessages.backupUploaded("Chủ Shop (owner@example.com)", files, at, ZONE));
+        assertTrue(TelegramMessages.backupUploaded(null, files, at, ZONE).contains("Kiểu chạy: tự động\n"));
+    }
+
     private static Order order(String note, String contact, String discount, String shipping) {
         return new Order(UUID.randomUUID(), "SHOE-1", "Nguyễn Văn A", "0911111111", " ", contact, "12 Lê Lợi, Q1", note, "PENDING",
                 null, null, null, "UNPAID", null, null, "PENDING", null, null, new BigDecimal("2800000.50"),

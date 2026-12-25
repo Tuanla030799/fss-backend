@@ -5,6 +5,7 @@ import com.fss.backend.auth.AuthRepository;
 import com.fss.backend.auth.CurrentAdmin;
 import com.fss.backend.common.ApiException;
 import com.fss.backend.common.ErrorCode;
+import com.fss.backend.common.PageResult;
 import com.fss.backend.file.FileDocument;
 import com.fss.backend.file.FileUrlService;
 import com.fss.backend.notification.TelegramNotifier;
@@ -38,14 +39,16 @@ public class BackupService {
     private final CurrentAdmin currentAdmin;
     private final FileUrlService fileUrls;
     private final TelegramNotifier telegram;
+    private final DriveBackupService driveBackups;
     private final BackupTickets tickets = new BackupTickets(Clock.systemUTC());
     /** One at a time: a backup keeps a request thread and storage bandwidth busy for minutes on a small dyno. */
     private final AtomicBoolean running = new AtomicBoolean();
 
     BackupService(BackupArchiver archiver, MongoTemplate mongo, AuthRepository admins, CurrentAdmin currentAdmin,
-                  FileUrlService fileUrls, TelegramNotifier telegram) {
+                  FileUrlService fileUrls, TelegramNotifier telegram, DriveBackupService driveBackups) {
         this.fileUrls = fileUrls;
         this.telegram = telegram;
+        this.driveBackups = driveBackups;
         this.archiver = archiver;
         this.mongo = mongo;
         this.admins = admins;
@@ -62,7 +65,29 @@ public class BackupService {
         ), FileDocument.class, Document.class).getUniqueMappedResult();
         long images = files == null ? 0 : ((Number) files.get("images")).longValue();
         long bytes = files == null ? 0 : ((Number) files.get("bytes")).longValue();
-        return new Summary(collections.size(), documents, images, bytes, running.get(), archiver.imageMonths());
+        return new Summary(collections.size(), documents, images, bytes, running.get(), archiver.imageMonths(), driveBackups.status());
+    }
+
+    public BackupDtos.DriveStatus driveStatus() {
+        requireFullAdmin(currentAdmin.idOrNull());
+        return driveBackups.status();
+    }
+
+    public PageResult<BackupDtos.DriveRunRecord> driveRuns(int page, int limit) {
+        requireFullAdmin(currentAdmin.idOrNull());
+        return driveBackups.runs(page, limit);
+    }
+
+    /** Starts the same run as the schedule, plus the images of the current month so far. */
+    public BackupDtos.DriveStatus runDriveBackup() {
+        UUID adminId = currentAdmin.idOrNull();
+        requireFullAdmin(adminId);
+        if (!driveBackups.configured()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.BACKUP_DRIVE_NOT_CONFIGURED,
+                    "Chưa kết nối Google Drive. Hãy chạy scripts/google-drive-setup.py để cấp quyền trước.");
+        }
+        if (!driveBackups.startManually(accountOf(adminId))) throw inProgress();
+        return driveBackups.status();
     }
 
     /** The same images, in the same order, as the image archive written by this server. */
@@ -133,12 +158,15 @@ public class BackupService {
     /** Best effort: a notice that cannot be prepared must not stop the backup itself. */
     private void announce(String what, UUID adminId, String clientAddress) {
         try {
-            AdminUser admin = admins.findAdminById(adminId);
-            String account = admin == null ? String.valueOf(adminId) : admin.name() + " (" + admin.email() + ")";
-            telegram.backupDownloaded(what, account, clientAddress);
+            telegram.backupDownloaded(what, accountOf(adminId), clientAddress);
         } catch (RuntimeException ex) {
             log.warn("Could not announce a backup download: {}", ex.toString());
         }
+    }
+
+    private String accountOf(UUID adminId) {
+        AdminUser admin = admins.findAdminById(adminId);
+        return admin == null ? String.valueOf(adminId) : admin.name() + " (" + admin.email() + ")";
     }
 
     private void requireFullAdmin(UUID adminId) {

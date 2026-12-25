@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -95,6 +96,19 @@ public class TelegramNotifier {
             enqueue(TelegramMessages.backupDownloaded(what, account, clientAddress, Instant.now(), zone));
         } catch (RuntimeException ex) {
             log.warn("Could not prepare the Telegram message of a backup download: {}", ex.toString());
+        }
+    }
+
+    /**
+     * Backups that reached Google Drive. {@code startedBy} is the admin who pressed the button, {@code null} for the
+     * automatic run; {@code files} maps each uploaded file to its size in bytes, in upload order.
+     */
+    public void backupUploaded(String startedBy, Map<String, Long> files) {
+        if (client == null) return;
+        try {
+            enqueue(TelegramMessages.backupUploaded(startedBy, files, Instant.now(), zone));
+        } catch (RuntimeException ex) {
+            log.warn("Could not prepare the Telegram message of a Drive backup: {}", ex.toString());
         }
     }
 

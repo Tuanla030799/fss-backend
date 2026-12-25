@@ -53,7 +53,7 @@ Nguồn: `src/main/java/com/fss/backend/common/ErrorCode.java`.
 | File | `FILE_NOT_FOUND`, `FILE_UNAVAILABLE`, `FILE_EMPTY`, `FILE_TYPE_NOT_SUPPORTED`, `FILE_TOO_LARGE`, `IMAGE_TOO_LARGE`, `IMAGE_CORRUPTED`, `STORAGE_UNAVAILABLE`, `SERVER_BUSY` |
 | Khách hàng, đơn hàng | `CUSTOMER_NOT_FOUND`, `PHONE_ALREADY_EXISTS`, `ORDER_NOT_FOUND`, `SKU_UNAVAILABLE`, `OUT_OF_STOCK`, `INVALID_PHONE`, `TOO_MANY_ORDERS` |
 | Mã giảm giá | `COUPON_NOT_FOUND`, `COUPON_INVALID`, `COUPON_NOT_STARTED`, `COUPON_EXPIRED`, `COUPON_USAGE_LIMIT_REACHED`, `COUPON_MIN_SUBTOTAL`, `COUPON_CODE_ALREADY_EXISTS` |
-| Công cụ admin | `LOG_STREAM_LIMIT_REACHED`, `ANALYTICS_UNAVAILABLE`, `BACKUP_IN_PROGRESS`, `BACKUP_TICKET_INVALID` |
+| Công cụ admin | `LOG_STREAM_LIMIT_REACHED`, `ANALYTICS_UNAVAILABLE`, `BACKUP_IN_PROGRESS`, `BACKUP_TICKET_INVALID`, `BACKUP_DRIVE_NOT_CONFIGURED` |
 
 Các mã cho khách đã có message tiếng Việt, FE có thể hiển thị luôn:
 - `OUT_OF_STOCK`: `Sản phẩm "<tên>" không đủ số lượng trong kho.`
@@ -530,6 +530,21 @@ mỗi lượt tải (`GET /backups/download` và `GET /admin/backups/images`) b�
 - `GET /backups/download?ticket=…`: trả thẳng file ZIP (`Content-Disposition: attachment`, không có `Content-Length`). Không
   cần header `Authorization` để trình duyệt tự tải được; vé chỉ dùng một lần. Vé sai, hết hạn hoặc đã dùng: 403
   `BACKUP_TICKET_INVALID`.
+
+Sao lưu tự động lên Google Drive (bật khi có ba biến `GOOGLE_DRIVE_*`, xem tài liệu deploy mục 4):
+
+- `GET /admin/backups` có thêm `drive`, cũng là kết quả của `GET /admin/backups/drive`:
+  `{ "configured": true, "running": false, "folderUrl": "https://drive.google.com/drive/folders/…", "lastDatabaseDay": "2026-12-25",
+  "databaseHour": 3, "databaseIntervalDays": 7, "databaseRetention": 12, "lastRun": { "trigger": "SCHEDULED" | "MANUAL", "startedAt": "…Z", "finishedAt": "…Z",
+  "ok": true, "message": "…", "files": [ { "name": "database-2026-12-25-0300.zip", "sizeBytes": 3355443 } ] } }`.
+  `folderUrl`, `lastDatabaseDay` và `lastRun` là `null` khi chưa có lượt nào; `message` là tiếng Việt, hiển thị được cho admin.
+- `GET /admin/backups/drive/runs?page=1&limit=20`: lịch sử, mỗi lượt sao lưu một bản ghi, mới nhất trước, dạng danh sách
+  chuẩn. Mỗi phần tử: `{ "id", "trigger": "SCHEDULED" | "MANUAL", "status": "RUNNING" | "SUCCESS" | "FAILED",
+  "requestedBy": "tài khoản bấm nút" | null, "startedAt", "finishedAt": "…Z" | null, "message": "…" | null,
+  "files": [ { "name", "sizeBytes" } ], "totalBytes" }`. Lượt bị ngắt vì máy chủ khởi động lại được trả về là `FAILED`.
+- `POST /admin/backups/drive/run`: bắt đầu một lượt sao lưu chạy nền và trả ngay trạng thái như trên (`running: true`). Theo
+  dõi bằng `GET /admin/backups/drive` cho tới khi `running` là `false`. Chưa kết nối Drive: 400
+  `BACKUP_DRIVE_NOT_CONFIGURED`; đang có lượt khác chạy: 409 `BACKUP_IN_PROGRESS`.
 
 Nội dung file:
 

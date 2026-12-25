@@ -2,9 +2,12 @@ package com.fss.backend.backup;
 
 import com.fss.backend.common.ApiResponse;
 import com.fss.backend.common.ClientAddress;
+import com.fss.backend.common.PageResult;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -43,6 +46,23 @@ public class BackupController {
     public ApiResponse<BackupDtos.ImageList> images(
             @RequestParam(required = false) @Pattern(regexp = ImageMonth.PATTERN) String month, HttpServletRequest request) {
         return ApiResponse.ok("OK", service.imageList(month, ClientAddress.of(request)));
+    }
+
+    @GetMapping("/admin/backups/drive")
+    public ApiResponse<BackupDtos.DriveStatus> drive() {
+        return ApiResponse.ok("OK", service.driveStatus());
+    }
+
+    @GetMapping("/admin/backups/drive/runs")
+    public ApiResponse<PageResult<BackupDtos.DriveRunRecord>> driveRuns(@RequestParam(defaultValue = "1") @Min(1) int page,
+                                                                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int limit) {
+        return ApiResponse.ok("OK", service.driveRuns(page, limit));
+    }
+
+    /** Answers at once; the upload runs in the background and its result is read from the status. */
+    @PostMapping("/admin/backups/drive/run")
+    public ApiResponse<BackupDtos.DriveStatus> runDrive() {
+        return ApiResponse.ok("OK", service.runDriveBackup());
     }
 
     @PostMapping("/admin/backups/tickets")

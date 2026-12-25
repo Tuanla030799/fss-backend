@@ -193,6 +193,42 @@ log mức `ERROR`). Tắt khi thiếu `TELEGRAM_BOT_TOKEN` hoặc `TELEGRAM_CHAT
 - Đổi nhóm: chạy lại script. Nếu Telegram nâng nhóm thành supergroup, mã nhóm đổi; backend tự dùng mã mới đến lần khởi
   động lại và ghi `WARN` kèm giá trị cần đặt cho `TELEGRAM_CHAT_ID`.
 
+### Tự sao lưu lên Google Drive (tuỳ chọn)
+Backend tự chép bản sao lưu lên Google Drive của chủ shop. Tắt khi thiếu một trong ba biến `GOOGLE_DRIVE_CLIENT_ID`,
+`GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN`.
+
+- **Database**: mỗi tuần một bản (`GOOGLE_DRIVE_BACKUP_INTERVAL_DAYS`, mặc định 7 ngày kể từ bản gần nhất, tính cả bản
+  bấm tay; đặt 1 để sao lưu mỗi ngày), từ 3 giờ sáng giờ Việt Nam (`GOOGLE_DRIVE_BACKUP_HOUR`), giữ 12 bản gần nhất
+  (`GOOGLE_DRIVE_DATABASE_RETENTION`). Backend kiểm tra 15 phút một lần xem đã đến hạn chưa, nên dyno khởi động lại
+  đúng giờ hẹn cũng không làm sót lượt. Đơn hàng và khách hàng phát sinh sau bản gần nhất chưa có trong bản sao: bấm
+  "Sao lưu lên Drive ngay" khi cần một bản mới hơn.
+- **Ảnh**: mỗi tháng một file `images-<yyyy-MM>.zip`, tải lên khi tháng đó kết thúc. Tháng nào chưa có file trên Drive thì
+  được tải lên lại: lượt chạy đầu tiên chép toàn bộ các tháng cũ, và file lỡ xoá trên Drive sẽ tự có lại.
+- **Bấm tay** ở trang quản trị (Sao lưu dữ liệu > "Sao lưu lên Drive ngay"): chạy đúng job trên, kèm ảnh của tháng hiện tại
+  tính đến hôm nay (`images-<yyyy-MM>-den-ngay-<dd>.zip`, bị thay khi có file của cả tháng).
+- Thư mục trên Drive: `The Pocket Shoes - Sao luu/Database` và `…/Ảnh` (đổi tên thư mục gốc bằng
+  `GOOGLE_DRIVE_BACKUP_FOLDER`; đừng đổi tên thư mục trực tiếp trên Drive, backend tìm theo tên).
+- Mỗi lượt xong đều báo kết quả vào nhóm Telegram (riêng khi đặt sao lưu mỗi ngày thì bản database hằng ngày không
+  báo) và để lại một dòng trong bảng "Lịch sử sao lưu" ở trang quản trị (collection `backup_runs`). Lượt lỗi
+  ghi log `ERROR` (cũng báo Telegram) và tự thử lại sau 6 giờ.
+
+Thiết lập một lần (dùng tài khoản Google sẽ chứa bản sao lưu; service account không dùng được vì không có dung lượng Drive):
+
+1. Trong Google Cloud Console, chọn hoặc tạo một project, bật **Google Drive API**.
+2. Mở **Google Auth Platform**: khai báo ứng dụng loại **External**, rồi ở mục **Audience** bấm **Publish app** để chuyển
+   sang "In production". Để ở "Testing" thì quyền hết hạn sau 7 ngày. Ứng dụng chỉ xin quyền `drive.file` (chỉ thấy file do
+   chính nó tạo), loại quyền không cần Google xét duyệt.
+3. Ở mục **Clients**, tạo OAuth client loại **Desktop app**. Client secret là bí mật: không commit, không gửi cho người khác.
+4. Chạy `python3 scripts/google-drive-setup.py`: dán Client ID, dán Client secret (nhập ẩn), trình duyệt mở trang Google để
+   bấm **Cho phép** (màn hình "Google chưa xác minh ứng dụng này" là bình thường với ứng dụng tự dùng: chọn Nâng cao > Tiếp
+   tục). Script tạo thư mục sao lưu để kiểm tra rồi hỏi có lưu ba biến lên Heroku không (app khởi động lại một lần).
+5. Vào trang quản trị > Sao lưu dữ liệu, bấm "Sao lưu lên Drive ngay" để chạy lượt đầu và kiểm tra file trên Drive.
+
+- Google thu hồi quyền khi chủ tài khoản gỡ ứng dụng trong phần bảo mật tài khoản, hoặc khi quyền không được dùng 6 tháng.
+  Khi đó trang quản trị và Telegram báo cần cấp quyền lại: chạy lại script ở bước 4.
+- Ai mở được Drive đó là đọc được thông tin khách hàng trong bản sao database: bật xác minh 2 bước cho tài khoản Google.
+- Drive miễn phí có 15 GB dùng chung với Gmail. Hết dung lượng thì lượt sao lưu lỗi và được báo như trên.
+
 ## 5. Smoke test sau deploy
 1. Đăng nhập admin, lấy access token.
 2. `POST /api/admin/files/upload` một ảnh JPEG từ điện thoại → response có `fileId` (UUID) và `url` trên domain R2;

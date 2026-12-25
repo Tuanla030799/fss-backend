@@ -225,6 +225,15 @@ class BackupIntegrationTest extends MongoIntegrationTest {
         assertFalse(data.get("running").asBoolean());
     }
 
+    @Test
+    void driveBackupIsOffUntilGoogleDriveIsConnected() throws Exception {
+        JsonNode drive = body(mvc.perform(admin(get(SUMMARY))).andExpect(status().isOk()).andReturn()).at("/data/drive");
+        assertFalse(drive.get("configured").asBoolean());
+        assertFalse(drive.get("running").asBoolean());
+        mvc.perform(admin(post("/api/admin/backups/drive/run"))).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BACKUP_DRIVE_NOT_CONFIGURED"));
+    }
+
     private String tokenFor(String role) {
         UUID id = UUID.randomUUID();
         admins.insertAdmin(id, "Backup " + role, unique("backup") + "@example.com", "x", role);
