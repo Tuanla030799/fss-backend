@@ -6,6 +6,7 @@ import com.fss.backend.auth.CurrentAdmin;
 import com.fss.backend.common.ApiException;
 import com.fss.backend.common.ErrorCode;
 import com.fss.backend.file.FileDocument;
+import com.fss.backend.file.FileUrlService;
 import org.bson.Document;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,11 +35,14 @@ public class BackupService {
     private final MongoTemplate mongo;
     private final AuthRepository admins;
     private final CurrentAdmin currentAdmin;
+    private final FileUrlService fileUrls;
     private final BackupTickets tickets = new BackupTickets(Clock.systemUTC());
     /** One at a time: a backup keeps a request thread and storage bandwidth busy for minutes on a small dyno. */
     private final AtomicBoolean running = new AtomicBoolean();
 
-    BackupService(BackupArchiver archiver, MongoTemplate mongo, AuthRepository admins, CurrentAdmin currentAdmin) {
+    BackupService(BackupArchiver archiver, MongoTemplate mongo, AuthRepository admins, CurrentAdmin currentAdmin,
+                  FileUrlService fileUrls) {
+        this.fileUrls = fileUrls;
         this.archiver = archiver;
         this.mongo = mongo;
         this.admins = admins;
@@ -56,6 +60,15 @@ public class BackupService {
         long images = files == null ? 0 : ((Number) files.get("images")).longValue();
         long bytes = files == null ? 0 : ((Number) files.get("bytes")).longValue();
         return new Summary(collections.size(), documents, images, bytes, running.get());
+    }
+
+    /** The same images, in the same order, as the image archive written by this server. */
+    public BackupDtos.ImageList imageList() {
+        requireFullAdmin(currentAdmin.idOrNull());
+        List<BackupDtos.ImageFile> files = archiver.imageFiles().stream()
+                .map(file -> new BackupDtos.ImageFile(file.path(), fileUrls.publicUrl(file.path()), file.sizeBytes()))
+                .toList();
+        return new BackupDtos.ImageList(BackupGuides.images(), files);
     }
 
     public Ticket issueTicket(BackupType type) {

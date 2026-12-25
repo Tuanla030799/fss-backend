@@ -41,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BackupIntegrationTest extends MongoIntegrationTest {
     private static final String SUMMARY = "/api/admin/backups";
     private static final String TICKETS = "/api/admin/backups/tickets";
+    private static final String IMAGES = "/api/admin/backups/images";
     private static final String DOWNLOAD = "/api/backups/download";
 
     @Autowired
@@ -140,6 +141,33 @@ class BackupIntegrationTest extends MongoIntegrationTest {
         JsonNode manifest = json.readTree(zip.get("manifest.json"));
         assertEquals(zip.keySet().stream().filter(name -> name.startsWith("files/")).count(), manifest.get("images").asLong());
         assertTrue(manifest.get("missing").asInt() >= 1);
+    }
+
+    @Test
+    void imageListGivesPublicUrlsOfTheSameImagesForFullAdminsOnly() throws Exception {
+        String kept = uploadImage(TestImages.png(20, 10, false), "listed.png").get("path").asText();
+        String deleting = uploadImage(TestImages.png(10, 10, false), "not-listed.png").get("path").asText();
+        mongo.updateFirst(Query.query(Criteria.where("path").is(deleting)),
+                org.springframework.data.mongodb.core.query.Update.update("status", "DELETING"), "files");
+
+        JsonNode data = body(mvc.perform(admin(get(IMAGES))).andExpect(status().isOk()).andReturn()).get("data");
+        assertTrue(data.get("guide").asText().contains("KHÔI PHỤC"));
+        java.util.List<String> paths = data.get("files").findValuesAsText("path");
+        assertTrue(paths.contains(kept));
+        assertFalse(paths.contains(deleting));
+        assertEquals(paths.stream().sorted().distinct().toList(), paths, "sorted, each image once");
+        for (JsonNode file : data.get("files")) {
+            if (!file.get("path").asText().equals(kept)) continue;
+            assertTrue(file.get("url").asText().endsWith("/" + kept), file.get("url").asText());
+            assertTrue(file.get("sizeBytes").asLong() > 0);
+        }
+        // The archive written by the server holds exactly the listed images that can be read.
+        Map<String, byte[]> zip = download("IMAGES");
+        assertTrue(zip.containsKey("files/" + kept));
+
+        mvc.perform(get(IMAGES)).andExpect(status().isUnauthorized());
+        adminToken = tokenFor("STAFF");
+        mvc.perform(admin(get(IMAGES))).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
 
     @Test

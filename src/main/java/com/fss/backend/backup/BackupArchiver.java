@@ -16,6 +16,7 @@ import org.bson.json.JsonMode;
 import org.bson.json.JsonWriterSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -27,16 +28,23 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 /**
- * Streams backups as ZIP files; nothing is written to disk and only one document or image is held in memory.
+ * Streams backups as ZIP files; nothing is written to disk and only one document or a handful of images is held in
+ * memory.
  *
  * <ul>
  *   <li>Database: the directory layout of {@code mongodump} ({@code dump/<db>/<collection>.bson} and
@@ -55,6 +63,8 @@ class BackupArchiver {
     static final Set<String> EXCLUDED_COLLECTIONS = Set.of("refresh_tokens");
     /** This many unreadable images in a row means the storage is down, not that a few objects are broken. */
     private static final int MAX_CONSECUTIVE_FAILURES = 5;
+    /** Images fetched from storage at the same time, and the most that are held in memory. */
+    private static final int IMAGE_READERS = 8;
     private static final JsonWriterSettings EXTENDED_JSON = JsonWriterSettings.builder().outputMode(JsonMode.EXTENDED).build();
 
     private final MongoTemplate mongo;
@@ -123,40 +133,67 @@ class BackupArchiver {
         return count;
     }
 
+    /** Every stored image once, in a stable order. */
+    List<FileDocument> imageFiles() {
+        Query query = Query.query(storedFiles()).with(Sort.by("path"));
+        query.fields().include("path").include("objectKey").include("sizeBytes");
+        Set<String> seen = new HashSet<>();
+        return mongo.find(query, FileDocument.class).stream()
+                .filter(file -> file.path() != null && seen.add(file.path()))
+                .toList();
+    }
+
     void writeImages(OutputStream target) throws IOException {
         ZipOutputStream zip = new ZipOutputStream(new ClientOutput(target), StandardCharsets.UTF_8);
         text(zip, "HUONG-DAN-KHOI-PHUC.txt", BackupGuides.images());
         zip.flush();
 
-        Query query = Query.query(storedFiles());
-        query.fields().include("path").include("objectKey");
-        List<FileDocument> files = mongo.find(query, FileDocument.class);
+        List<FileDocument> files = imageFiles();
 
-        Set<String> seen = new HashSet<>();
         List<String> missing = new ArrayList<>();
         List<String> failed = new ArrayList<>();
         long images = 0;
         long totalBytes = 0;
         int consecutiveFailures = 0;
-        for (FileDocument file : files) {
-            if (file.path() == null || !seen.add(file.path())) continue;
-            byte[] bytes;
-            try {
-                bytes = read(file);
-                consecutiveFailures = 0;
-            } catch (IOException ex) {
-                log.warn("Backup could not read image path={}: {}", file.path(), ex.getMessage());
-                failed.add(file.path());
-                if (++consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) throw ex;
-                continue;
+        // One storage round trip per image is what takes the time, so several run at once. They are still written
+        // in the listed order, and at most IMAGE_READERS images wait in memory.
+        ExecutorService readers = Executors.newFixedThreadPool(IMAGE_READERS, runnable -> {
+            Thread thread = new Thread(runnable, "backup-image-reader");
+            thread.setDaemon(true);
+            return thread;
+        });
+        ArrayDeque<PendingImage> pending = new ArrayDeque<>();
+        try {
+            Iterator<FileDocument> remaining = files.iterator();
+            while (true) {
+                while (pending.size() < IMAGE_READERS && remaining.hasNext()) {
+                    FileDocument file = remaining.next();
+                    pending.addLast(new PendingImage(file.path(), readers.submit(() -> read(file))));
+                }
+                PendingImage next = pending.pollFirst();
+                if (next == null) break;
+                byte[] bytes;
+                try {
+                    bytes = next.bytes();
+                    consecutiveFailures = 0;
+                } catch (IOException ex) {
+                    log.warn("Backup could not read image path={}: {}", next.path(), ex.getMessage());
+                    failed.add(next.path());
+                    if (++consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) throw ex;
+                    continue;
+                }
+                if (bytes == null) {
+                    missing.add(next.path());
+                    continue;
+                }
+                stored(zip, "files/" + next.path(), bytes);
+                images++;
+                totalBytes += bytes.length;
             }
-            if (bytes == null) {
-                missing.add(file.path());
-                continue;
-            }
-            stored(zip, "files/" + file.path(), bytes);
-            images++;
-            totalBytes += bytes.length;
+        } finally {
+            // Also after a failure or a cancelled download: nothing keeps reading from storage.
+            for (PendingImage image : pending) image.result().cancel(true);
+            readers.shutdownNow();
         }
 
         if (!missing.isEmpty() || !failed.isEmpty()) {
@@ -170,6 +207,20 @@ class BackupArchiver {
         zip.finish();
         zip.flush();
         log.info("Image backup written images={} bytes={} missing={} failed={}", images, totalBytes, missing.size(), failed.size());
+    }
+
+    private record PendingImage(String path, Future<byte[]> result) {
+        byte[] bytes() throws IOException {
+            try {
+                return result.get();
+            } catch (ExecutionException ex) {
+                if (ex.getCause() instanceof IOException io) throw io;
+                throw new IOException("Image read failed: " + ex.getCause(), ex.getCause());
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted while reading images", ex);
+            }
+        }
     }
 
     private byte[] read(FileDocument file) throws IOException {

@@ -36,6 +36,11 @@ public class BackupController {
         return ApiResponse.ok("OK", service.summary());
     }
 
+    @GetMapping("/admin/backups/images")
+    public ApiResponse<BackupDtos.ImageList> images() {
+        return ApiResponse.ok("OK", service.imageList());
+    }
+
     @PostMapping("/admin/backups/tickets")
     public ApiResponse<BackupDtos.Ticket> ticket(@Valid @RequestBody BackupDtos.TicketRequest request) {
         return ApiResponse.ok("OK", service.issueTicket(request.type()));

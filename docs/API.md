@@ -515,6 +515,10 @@ Chỉ tài khoản có vai trò `ADMIN` hoặc `super_admin` (đọc từ databa
 `ACCESS_DENIED`. Mỗi lúc chỉ chạy một lượt sao lưu; gọi thêm trả 409 `BACKUP_IN_PROGRESS`.
 
 - `GET /admin/backups` → `{ "collections": 19, "documents": 21849, "images": 1800, "imageBytes": 335491200, "running": false }`
+- `GET /admin/backups/images` → `{ "guide": "…", "files": [ { "path": "2026-11-11/a.jpg", "url": "https://img…/files/2026-11-11/a.jpg", "sizeBytes": 59957 } ] }`:
+  danh sách mọi ảnh đang lưu (xếp theo `path`, mảng thường, không phân trang) để trang quản trị tự tải thẳng từ địa chỉ
+  ảnh công khai và đóng ZIP ngay trong trình duyệt. Nhanh hơn nhiều so với tải qua backend, nhưng bucket R2 phải có CORS
+  cho phép `GET` từ origin của trang quản trị. `guide` là nội dung `HUONG-DAN-KHOI-PHUC.txt`.
 - `POST /admin/backups/tickets` với `{ "type": "DATABASE" | "IMAGES" }` → `{ "ticket": "…", "expiresInSeconds": 60 }`
 - `GET /backups/download?ticket=…`: trả thẳng file ZIP (`Content-Disposition: attachment`, không có `Content-Length`). Không
   cần header `Authorization` để trình duyệt tự tải được; vé chỉ dùng một lần. Vé sai, hết hạn hoặc đã dùng: 403
