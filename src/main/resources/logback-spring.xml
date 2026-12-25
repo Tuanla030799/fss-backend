@@ -19,29 +19,35 @@
     <logger name="org.springframework" level="INFO"/>
     <logger name="org.mongodb.driver" level="WARN"/>
 
-    <!-- Heroku: stdout only (the router/log drain collects it; the dyno disk is ephemeral). -->
+    <!--
+        The admin log page (/api/admin/logs/stream) tails this file. On Heroku the dyno disk is ephemeral: the file starts
+        empty after every restart or deploy, so it is kept small there. stdout still goes to the platform log stream.
+    -->
     <springProfile name="heroku">
-        <root level="INFO">
-            <appender-ref ref="CONSOLE"/>
-        </root>
+        <property name="LOG_MAX_FILE_SIZE" value="5MB"/>
+        <property name="LOG_MAX_HISTORY" value="2"/>
+        <property name="LOG_TOTAL_SIZE_CAP" value="20MB"/>
+    </springProfile>
+    <springProfile name="!heroku">
+        <property name="LOG_MAX_FILE_SIZE" value="10MB"/>
+        <property name="LOG_MAX_HISTORY" value="14"/>
+        <property name="LOG_TOTAL_SIZE_CAP" value="1GB"/>
     </springProfile>
 
-    <springProfile name="!heroku">
-        <appender name="ROLLING_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
-            <file>${LOG_FILE}</file>
-            <encoder>
-                <pattern>${LOG_PATTERN}</pattern>
-            </encoder>
-            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
-                <fileNamePattern>${LOG_PATH}/archive/${APP_NAME}.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
-                <maxFileSize>10MB</maxFileSize>
-                <maxHistory>14</maxHistory>
-                <totalSizeCap>1GB</totalSizeCap>
-            </rollingPolicy>
-        </appender>
-        <root level="INFO">
-            <appender-ref ref="CONSOLE"/>
-            <appender-ref ref="ROLLING_FILE"/>
-        </root>
-    </springProfile>
+    <appender name="ROLLING_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_FILE}</file>
+        <encoder>
+            <pattern>${LOG_PATTERN}</pattern>
+        </encoder>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/archive/${APP_NAME}.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>${LOG_MAX_FILE_SIZE}</maxFileSize>
+            <maxHistory>${LOG_MAX_HISTORY}</maxHistory>
+            <totalSizeCap>${LOG_TOTAL_SIZE_CAP}</totalSizeCap>
+        </rollingPolicy>
+    </appender>
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="ROLLING_FILE"/>
+    </root>
 </configuration>

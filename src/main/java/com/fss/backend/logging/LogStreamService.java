@@ -78,8 +78,8 @@ public class LogStreamService {
         try {
             send(emitter, "ready", currentLogFile.getFileName().toString());
             if (!Files.exists(currentLogFile)) {
-                // File logging is disabled (e.g. Heroku logs to stdout only): use `heroku logs --tail` instead.
-                send(emitter, "log", "File logging is disabled on this deployment; use the platform log stream.");
+                // The log directory is not writable, or logback was reconfigured without the file appender.
+                send(emitter, "log", "Log file not found on this deployment; use the platform log stream.");
             }
             for (String line : tailLines(initialLines)) {
                 send(emitter, "log", line);

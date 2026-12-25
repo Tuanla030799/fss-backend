@@ -261,6 +261,7 @@ liệt kê trong báo cáo. Giữ lại zip gốc làm bản lưu trữ.
   nên denormalize (lưu size/giá vào product) và dùng index tổng hợp.
 - Tìm kiếm keyword dùng regex không phân biệt hoa thường (tương đương `ILIKE '%...%'`), quét collection; với dữ liệu
   lớn nên dùng Atlas Search.
-- Endpoint `/api/admin/logs/stream` đọc file log; trên Heroku log chỉ ra stdout nên endpoint chỉ trả thông báo — dùng
-  `heroku logs --tail` hoặc log drain.
+- Endpoint `/api/admin/logs/stream` đọc file log trên ổ đĩa tạm của dyno (tối đa khoảng 20 MB). File mất mỗi khi dyno
+  khởi động lại (deploy, đổi config, và khoảng 24 giờ một lần) và không có log của router Heroku (H12, R14...). Cần
+  những thứ đó thì dùng `heroku logs --tail` hoặc log drain.
 - Chưa kiểm chứng với MongoDB Atlas, bucket R2 và dyno Heroku thật (không có credentials trong môi trường phát triển).
