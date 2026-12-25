@@ -512,7 +512,8 @@ người khác; đặt biến xong thì xoá file. Nếu lộ, xoá key trong Go
 ## 16. Sao lưu dữ liệu
 
 Chỉ tài khoản có vai trò `ADMIN` hoặc `super_admin` (đọc từ database, không phải từ token); vai trò khác nhận 403
-`ACCESS_DENIED`. Mỗi lúc chỉ chạy một lượt sao lưu; gọi thêm trả 409 `BACKUP_IN_PROGRESS`.
+`ACCESS_DENIED`. Mỗi lúc chỉ chạy một lượt sao lưu; gọi thêm trả 409 `BACKUP_IN_PROGRESS`. Khi bật thông báo Telegram,
+mỗi lượt tải (`GET /backups/download` và `GET /admin/backups/images`) báo một tin vào nhóm: tài khoản, thời gian, địa chỉ IP.
 
 - `GET /admin/backups` → `{ "collections": 19, "documents": 21849, "images": 1800, "imageBytes": 335491200, "running": false }`
 - `GET /admin/backups/images` → `{ "guide": "…", "files": [ { "path": "2026-11-11/a.jpg", "url": "https://img…/files/2026-11-11/a.jpg", "sizeBytes": 59957 } ] }`:

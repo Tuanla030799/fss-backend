@@ -95,6 +95,23 @@ class TelegramMessagesTest {
                 null, event.frames()).key(), "details of one occurrence are not part of the key");
     }
 
+    @Test
+    void backupDownloadNamesTheAccountTimeAndAddress() {
+        String text = TelegramMessages.backupDownloaded("Cơ sở dữ liệu", "Chủ Shop (owner@example.com)", "203.0.113.7",
+                Instant.parse("2026-12-25T08:40:00Z"), ZONE);
+
+        assertEquals("""
+                🔐 Có người tải bản sao lưu
+                Loại: Cơ sở dữ liệu
+                Tài khoản: Chủ Shop (owner@example.com)
+                Thời gian: 25/12/2026 15:40
+                Địa chỉ IP: 203.0.113.7
+
+                Nếu không phải người của shop, hãy đổi mật khẩu tài khoản này ngay.""", text);
+        assertTrue(TelegramMessages.backupDownloaded("Ảnh", "x".repeat(5000), null, Instant.EPOCH, ZONE).length() < 400,
+                "long values are cut and a missing address is left out");
+    }
+
     private static Order order(String note, String contact, String discount, String shipping) {
         return new Order(UUID.randomUUID(), "SHOE-1", "Nguyễn Văn A", "0911111111", " ", contact, "12 Lê Lợi, Q1", note, "PENDING",
                 null, null, null, "UNPAID", null, null, "PENDING", null, null, new BigDecimal("2800000.50"),

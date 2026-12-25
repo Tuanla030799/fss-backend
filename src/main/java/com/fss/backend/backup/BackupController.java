@@ -1,6 +1,8 @@
 package com.fss.backend.backup;
 
 import com.fss.backend.common.ApiResponse;
+import com.fss.backend.common.ClientAddress;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
@@ -37,8 +39,8 @@ public class BackupController {
     }
 
     @GetMapping("/admin/backups/images")
-    public ApiResponse<BackupDtos.ImageList> images() {
-        return ApiResponse.ok("OK", service.imageList());
+    public ApiResponse<BackupDtos.ImageList> images(HttpServletRequest request) {
+        return ApiResponse.ok("OK", service.imageList(ClientAddress.of(request)));
     }
 
     @PostMapping("/admin/backups/tickets")
@@ -51,7 +53,8 @@ public class BackupController {
      * the request thread: a StreamingResponseBody would be cut by the async request timeout.
      */
     @GetMapping("/backups/download")
-    public void download(@RequestParam String ticket, HttpServletResponse response) throws IOException {
+    public void download(@RequestParam String ticket, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
         BackupTickets.Grant grant = service.redeem(ticket);
         var out = response.getOutputStream();
         service.start();
@@ -59,7 +62,7 @@ public class BackupController {
                 + ZonedDateTime.now(SHOP_ZONE).format(TIMESTAMP) + ".zip";
         response.setContentType("application/zip");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(name).build().toString());
-        service.stream(grant, out);
+        service.stream(grant, out, ClientAddress.of(request));
     }
 
     /**

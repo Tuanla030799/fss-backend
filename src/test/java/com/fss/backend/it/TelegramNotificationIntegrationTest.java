@@ -2,11 +2,13 @@ package com.fss.backend.it;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fss.backend.auth.AuthRepository;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -38,6 +40,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TelegramNotificationIntegrationTest extends MongoIntegrationTest {
     private static final BlockingQueue<JsonNode> SENT = new LinkedBlockingQueue<>();
     private static final HttpServer TELEGRAM;
+
+    @Autowired
+    private AuthRepository admins;
 
     static {
         try {
@@ -101,6 +106,38 @@ class TelegramNotificationIntegrationTest extends MongoIntegrationTest {
         assertTrue(orderText.endsWith("Tổng cộng: 1.250.000 ₫"), orderText);
 
         assertTrue(next().get("text").asText().contains("Another failure"));
+        assertNull(SENT.poll(300, TimeUnit.MILLISECONDS), "nothing else is sent");
+    }
+
+    @Test
+    void announcesEveryBackupDownloadWithTheAccountAndItsAddress() throws Exception {
+        UUID id = UUID.randomUUID();
+        String email = unique("owner") + "@example.com";
+        admins.insertAdmin(id, "Chủ Shop", email, "x", "ADMIN");
+        adminToken = "Bearer " + jwtProvider.newAccessToken(id, "ADMIN");
+        SENT.clear();
+
+        // Asking for a ticket downloads nothing yet, so it is not announced.
+        String ticket = body(mvc.perform(admin(jsonBody(post("/api/admin/backups/tickets"), Map.of("type", "DATABASE"))))
+                .andExpect(status().isOk()).andReturn()).at("/data/ticket").asText();
+        assertNull(SENT.poll(300, TimeUnit.MILLISECONDS), "a ticket alone is not a download");
+
+        // The address added by our own proxy is the last one; earlier entries are whatever the client sent.
+        mvc.perform(get("/api/backups/download").param("ticket", ticket).header("X-Forwarded-For", "10.9.9.9, 203.0.113.7"))
+                .andExpect(status().isOk());
+        String database = next().get("text").asText();
+        assertTrue(database.startsWith("🔐 Có người tải bản sao lưu\nLoại: Cơ sở dữ liệu (khách hàng, đơn hàng, tài khoản quản trị)\n"
+                + "Tài khoản: Chủ Shop (" + email + ")\nThời gian: "), database);
+        assertTrue(database.contains("\nĐịa chỉ IP: 203.0.113.7\n"), database);
+
+        // A used or made-up ticket downloads nothing.
+        mvc.perform(get("/api/backups/download").param("ticket", ticket)).andExpect(status().isForbidden());
+
+        mvc.perform(admin(get("/api/admin/backups/images")).header("X-Forwarded-For", "198.51.100.4")).andExpect(status().isOk());
+        String images = next().get("text").asText();
+        assertTrue(images.contains("Loại: Ảnh (trình duyệt tải thẳng từ máy chủ ảnh)\nTài khoản: Chủ Shop (" + email + ")\n"), images);
+        assertTrue(images.contains("\nĐịa chỉ IP: 198.51.100.4\n"), images);
+
         assertNull(SENT.poll(300, TimeUnit.MILLISECONDS), "nothing else is sent");
     }
 

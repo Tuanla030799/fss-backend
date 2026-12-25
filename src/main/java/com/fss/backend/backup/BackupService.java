@@ -7,6 +7,7 @@ import com.fss.backend.common.ApiException;
 import com.fss.backend.common.ErrorCode;
 import com.fss.backend.file.FileDocument;
 import com.fss.backend.file.FileUrlService;
+import com.fss.backend.notification.TelegramNotifier;
 import org.bson.Document;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,13 +37,15 @@ public class BackupService {
     private final AuthRepository admins;
     private final CurrentAdmin currentAdmin;
     private final FileUrlService fileUrls;
+    private final TelegramNotifier telegram;
     private final BackupTickets tickets = new BackupTickets(Clock.systemUTC());
     /** One at a time: a backup keeps a request thread and storage bandwidth busy for minutes on a small dyno. */
     private final AtomicBoolean running = new AtomicBoolean();
 
     BackupService(BackupArchiver archiver, MongoTemplate mongo, AuthRepository admins, CurrentAdmin currentAdmin,
-                  FileUrlService fileUrls) {
+                  FileUrlService fileUrls, TelegramNotifier telegram) {
         this.fileUrls = fileUrls;
+        this.telegram = telegram;
         this.archiver = archiver;
         this.mongo = mongo;
         this.admins = admins;
@@ -63,11 +66,14 @@ public class BackupService {
     }
 
     /** The same images, in the same order, as the image archive written by this server. */
-    public BackupDtos.ImageList imageList() {
-        requireFullAdmin(currentAdmin.idOrNull());
+    public BackupDtos.ImageList imageList(String clientAddress) {
+        UUID adminId = currentAdmin.idOrNull();
+        requireFullAdmin(adminId);
         List<BackupDtos.ImageFile> files = archiver.imageFiles().stream()
                 .map(file -> new BackupDtos.ImageFile(file.path(), fileUrls.publicUrl(file.path()), file.sizeBytes()))
                 .toList();
+        // The admin page asks for this list only when the download button is pressed.
+        announce("Ảnh (trình duyệt tải thẳng từ máy chủ ảnh)", adminId, clientAddress);
         return new BackupDtos.ImageList(BackupGuides.images(), files);
     }
 
@@ -94,9 +100,13 @@ public class BackupService {
         if (!running.compareAndSet(false, true)) throw inProgress();
     }
 
-    void stream(BackupTickets.Grant grant, OutputStream out) {
+    void stream(BackupTickets.Grant grant, OutputStream out, String clientAddress) {
         long startedAt = System.currentTimeMillis();
         log.info("Backup started type={} adminId={}", grant.type(), grant.adminId());
+        announce(switch (grant.type()) {
+            case DATABASE -> "Cơ sở dữ liệu (khách hàng, đơn hàng, tài khoản quản trị)";
+            case IMAGES -> "Ảnh";
+        }, grant.adminId(), clientAddress);
         try {
             switch (grant.type()) {
                 case DATABASE -> archiver.writeDatabase(out);
@@ -111,6 +121,17 @@ public class BackupService {
             throw new BackupStreamException("Backup failed", ex);
         } finally {
             running.set(false);
+        }
+    }
+
+    /** Best effort: a notice that cannot be prepared must not stop the backup itself. */
+    private void announce(String what, UUID adminId, String clientAddress) {
+        try {
+            AdminUser admin = admins.findAdminById(adminId);
+            String account = admin == null ? String.valueOf(adminId) : admin.name() + " (" + admin.email() + ")";
+            telegram.backupDownloaded(what, account, clientAddress);
+        } catch (RuntimeException ex) {
+            log.warn("Could not announce a backup download: {}", ex.toString());
         }
     }
 

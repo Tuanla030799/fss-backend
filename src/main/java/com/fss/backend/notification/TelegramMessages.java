@@ -80,6 +80,16 @@ final class TelegramMessages {
         return truncate(text.toString(), MAX_LENGTH);
     }
 
+    static String backupDownloaded(String what, String account, String clientAddress, Instant at, ZoneId zone) {
+        StringBuilder text = new StringBuilder("🔐 Có người tải bản sao lưu\n");
+        line(text, "Loại", what, MAX_SHORT_FIELD_LENGTH);
+        line(text, "Tài khoản", account, MAX_CONTACT_LENGTH);
+        text.append("Thời gian: ").append(DATE_TIME.format(at.atZone(zone))).append('\n');
+        line(text, "Địa chỉ IP", clientAddress, MAX_SHORT_FIELD_LENGTH);
+        text.append("\nNếu không phải người của shop, hãy đổi mật khẩu tài khoản này ngay.");
+        return truncate(text.toString(), MAX_LENGTH);
+    }
+
     static String money(BigDecimal amount) {
         if (amount == null) return "0 ₫";
         DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.ROOT);

@@ -12,14 +12,15 @@ import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Tells the shop's Telegram group about new orders and about every ERROR log line. Off unless both the bot token and
- * the chat id are set.
+ * Tells the shop's Telegram group about new orders, backup downloads and every ERROR log line. Off unless both the
+ * bot token and the chat id are set.
  *
  * <p>Messages are sent by one background thread from a bounded queue, so a slow or unreachable Telegram never delays
  * a customer's request, and a burst cannot exhaust memory: when the queue is full, new messages are dropped.
@@ -84,6 +85,19 @@ public class TelegramNotifier {
         }
     }
 
+    /**
+     * A backup holds every customer and admin account, so the owner should hear about each download: one they do not
+     * recognise means an admin account is in the wrong hands. Never throws and never blocks on the network.
+     */
+    public void backupDownloaded(String what, String account, String clientAddress) {
+        if (client == null) return;
+        try {
+            enqueue(TelegramMessages.backupDownloaded(what, account, clientAddress, Instant.now(), zone));
+        } catch (RuntimeException ex) {
+            log.warn("Could not prepare the Telegram message of a backup download: {}", ex.toString());
+        }
+    }
+
     void errorLogged(ErrorEvent event) {
         ErrorThrottle.Decision decision = throttle.check(event.key());
         if (decision.send()) enqueue(TelegramMessages.error(event, decision, zone));
@@ -102,7 +116,7 @@ public class TelegramNotifier {
             appender.start();
             context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME).addAppender(appender);
         }
-        log.info("Telegram notifications are on (new orders and errors)");
+        log.info("Telegram notifications are on (new orders, backup downloads and errors)");
     }
 
     @PreDestroy

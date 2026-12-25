@@ -6,7 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.Enumeration;
 
-/** The network address a request really came from, for rate limits. */
+/** The network address a request really came from, for rate limits and security notices. */
 public final class ClientAddress {
     private ClientAddress() {
     }
