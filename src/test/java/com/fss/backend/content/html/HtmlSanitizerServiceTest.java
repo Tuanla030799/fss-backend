@@ -153,7 +153,7 @@ class HtmlSanitizerServiceTest {
                 <figcaption>Ảnh</figcaption></figure><p><img src="/files/2026-12-02/c.png"></p>""");
 
         assertEquals(Set.of("2026-12-01/a b.webp", "2026-12-02/c.png"),
-                new HtmlContentImageUsageService(null, null).extractFilePaths(html));
+                new HtmlContentImageUsageService(org.mockito.Mockito.mock(com.fss.backend.file.FileAssetRepository.class), null).extractFilePaths(html));
     }
 
     @Test

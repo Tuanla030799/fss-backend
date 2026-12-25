@@ -86,7 +86,7 @@ Không đổi so với bản PostgreSQL (cùng path, request, response, định 
 - `GET /api/health` (và `GET /actuator/health` trả `{"status":"UP"}`; các actuator endpoint khác bị chặn)
 - `POST /api/admin/auth/register|login|refresh|logout`
 - `POST /api/files/upload`, `POST /api/admin/files/upload` → `{fileId, path, url, resized, width, height}`
-- `GET /files/{yyyy-MM-dd}/{file-name}` (local: trả file; R2: chuyển hướng 301 sang URL R2)
+- `GET /files/{yyyy}/{MM}/{dd}/{file-name}` (local: trả file; R2: chuyển hướng 301 sang URL R2)
 - `GET /api/categories|brands|products|products/featured|products/{slug}|collections|blogs|landing-banners|master-data|pages/{key}|faqs`
 - `POST /api/orders`, `POST /api/coupons/validate`
 - `GET|POST|PUT|PATCH|DELETE /api/admin/...` cho categories, brands, products (+variants, skus), sizes, colors,

@@ -37,6 +37,28 @@ class HtmlContentImageUsageServiceTest {
     }
 
     @Test
+    void contentNamingTheFolderAFileHadBeforeItWasMovedCountsAsThatFile() {
+        FileAssetRepository repository = mock(FileAssetRepository.class);
+        CurrentAdmin currentAdmin = mock(CurrentAdmin.class);
+        UUID adminId = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        when(currentAdmin.idOrNull()).thenReturn(adminId);
+        when(repository.activate(any(), any())).thenReturn(FileAssetRepository.ActivationResult.ACTIVATED);
+        FileAsset moved = new FileAsset(fileId, "2026/05/06/a.png", "ACTIVE", null);
+        when(repository.findByLegacyPath("2026-05-06/a.png")).thenReturn(moved);
+        when(repository.findByPath("2026/05/06/a.png")).thenReturn(moved);
+        EcommerceSupport support = new EcommerceSupport(currentAdmin, repository, new FileUrlService("/files"));
+        HtmlContentImageUsageService service = new HtmlContentImageUsageService(repository, support);
+        // What an editor tab opened before the move posts back, next to an image that was never moved.
+        String html = "<img src=\"https://img.example.com/files/2026-05-06/a.png\"><img src=\"/files/2026-05-07/b.png\">";
+
+        org.junit.jupiter.api.Assertions.assertEquals(Set.of("2026/05/06/a.png", "2026-05-07/b.png"), service.extractFilePaths(html));
+        service.activateImages(html);
+
+        verify(repository).activate(eq(fileId), eq(adminId));
+    }
+
+    @Test
     void activateImagesShouldMarkAbsoluteLocalUrlsWithSpacesActive() {
         FileAssetRepository repository = mock(FileAssetRepository.class);
         CurrentAdmin currentAdmin = mock(CurrentAdmin.class);

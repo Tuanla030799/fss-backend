@@ -52,6 +52,14 @@ public class MongoFileAssetRepository implements FileAssetRepository {
     }
 
     @Override
+    public FileAsset findByLegacyPath(String path) {
+        if (path == null) return null;
+        // No index: only asked for old-layout paths in content saved by an admin, over a few thousand documents.
+        FileDocument doc = mongo.findOne(Query.query(Criteria.where("legacyPath").is(path)), FileDocument.class);
+        return doc == null ? null : doc.toAsset();
+    }
+
+    @Override
     public Map<UUID, String> findPathsByIds(Collection<UUID> ids) {
         List<UUID> filtered = ids.stream().filter(Objects::nonNull).distinct().toList();
         if (filtered.isEmpty()) return Map.of();

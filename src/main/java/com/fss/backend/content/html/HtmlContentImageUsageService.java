@@ -14,9 +14,13 @@ import org.springframework.stereotype.Service;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 public class HtmlContentImageUsageService {
+    /** The date folder of uploads made before folders were split into year/month/day. */
+    private static final Pattern MOVED_FOLDER = Pattern.compile("\\d{4}-\\d{2}-\\d{2}/");
+
     private final FileAssetRepository fileAssetRepository;
     private final EcommerceSupport support;
     private final FileUrlService fileUrlService;
@@ -91,6 +95,13 @@ public class HtmlContentImageUsageService {
     }
 
     private String toFilePath(String src) {
-        return HtmlFilePathUtils.localFilePath(src);
+        String path = HtmlFilePathUtils.localFilePath(src);
+        if (path == null || !MOVED_FOLDER.matcher(path).lookingAt()) {
+            return path;
+        }
+        // Content that still names the folder a file had before ImageFolderMigration moved it: count it as a use of
+        // that file, so saving such content neither loses the image's usage nor releases the file for deletion.
+        FileAsset moved = fileAssetRepository.findByLegacyPath(path);
+        return moved == null ? path : moved.path();
     }
 }

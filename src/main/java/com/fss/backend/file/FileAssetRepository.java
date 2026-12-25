@@ -17,6 +17,12 @@ public interface FileAssetRepository {
 
     FileAsset findByPath(String path);
 
+    /**
+     * The file that was at {@code path} before its folder was renamed by {@link ImageFolderMigration}, or null.
+     * Content written before the move (an editor tab left open, text pasted from an old page) still names that path.
+     */
+    FileAsset findByLegacyPath(String path);
+
     Map<UUID, String> findPathsByIds(Collection<UUID> ids);
 
     /** INACTIVE/ACTIVE -> ACTIVE. Files that are uploading or being deleted cannot be attached. */

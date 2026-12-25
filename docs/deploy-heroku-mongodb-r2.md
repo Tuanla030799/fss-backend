@@ -11,7 +11,7 @@ cách chuyển dữ liệu PostgreSQL/ảnh cũ, cách rollback và các giới 
 ```
 Frontend ──HTTPS──> Heroku web dyno (Spring Boot, 512 MB)
                       ├── MongoDB Atlas (replica set, transaction)   metadata + dữ liệu nghiệp vụ
-                      └── Cloudflare R2 (S3 API, credentials ở backend)  ảnh: files/<yyyy-MM-dd>/<uuid>-<tên>.<ext>
+                      └── Cloudflare R2 (S3 API, credentials ở backend)  ảnh: files/<yyyy>/<MM>/<dd>/<uuid>-<tên>.<ext>
 Trình duyệt ──HTTPS──> R2 custom domain (https://img.example.com/files/...)   tải ảnh trực tiếp, không qua dyno
 ```
 
@@ -299,6 +299,40 @@ export UPLOAD_DIR=$PWD/legacy/optimized R2_ENDPOINT=... R2_BUCKET=... R2_ACCESS_
 xoay theo EXIF, bỏ EXIF/GPS, JPEG chất lượng 0.85 (`--quality`). JPEG/PNG giữ nguyên định dạng (đuôi file trong DB vẫn
 đúng); file không cần xử lý mà nén lại bị to hơn thì giữ bản gốc. GIF, WebP, HEIC hoặc file lỗi được copy nguyên và
 liệt kê trong báo cáo. Giữ lại zip gốc làm bản lưu trữ.
+
+### 6c. Chuyển ảnh cũ sang thư mục năm/tháng/ngày
+Ảnh tải lên trước khi đổi cách đặt thư mục nằm ở `files/<yyyy-MM-dd>/...`; ảnh mới nằm ở `files/<yyyy>/<MM>/<dd>/...`.
+`ImageFolderMigration` chuyển ảnh cũ sang cách đặt mới. Công cụ chỉ chạy khi tiến trình được khởi động với
+`-Dapp.image-folder-migration.mode=...`, chạy xong thì tự thoát; web dyno không bao giờ đặt thuộc tính này.
+
+Mỗi lần chạy làm ba việc:
+1. Sao chép object sang key mới. Object cũ được giữ nguyên, nên trang đã cache và link ở bên ngoài vẫn mở được ảnh.
+2. Sửa `path` và `objectKey` của bản ghi `files`; giá trị cũ lưu ở `legacyPath` và `legacyObjectKey`.
+3. Tìm trong mọi collection khác các chuỗi còn ghi đường dẫn cũ của ảnh đã chuyển (HTML mô tả, `htmlFilePaths`) và
+   sửa lại.
+
+Ảnh không đọc được object, ảnh có tên lạ, ảnh đang tải lên hoặc đang xoá được giữ nguyên và ghi trong báo cáo. Chạy
+lại nhiều lần không sao: ảnh đã chuyển được bỏ qua, và lần chạy sau sửa nốt các chuỗi mà lần trước chưa kịp sửa.
+
+```bash
+# 0. Sao lưu database trước (trang quản trị > Sao lưu dữ liệu > Sao lưu lên Drive ngay) và chọn giờ vắng khách.
+#    Đóng các tab trang quản trị đang soạn nội dung; mở lại sau khi chạy xong.
+# 1. Chạy thử: đọc toàn bộ ảnh và dữ liệu, không ghi gì. Xem dòng "IMAGE FOLDER MIGRATION REPORT".
+heroku run -a <app> -- 'java -Xmx200m -Xss512k -XX:+UseSerialGC -Dspring.profiles.active=heroku -Dserver.port=0 \
+  -Dapp.backup.drive.initial-delay-ms=86400000 -Dapp.file-cleanup.initial-delay-ms=86400000 \
+  -Dapp.image-folder-migration.mode=dry-run -jar build/libs/app.jar'
+# 2. Chạy thật: đổi mode thành apply. Chạy lại lần nữa để kiểm tra: moved=0 và rewritten={} là xong.
+# 3. Quay lại cách đặt cũ nếu cần: mode=revert (chỉ dùng được khi object cũ chưa bị xoá).
+```
+Hai thuộc tính `initial-delay-ms` giữ cho tiến trình chạy một lần này không tự chạy job sao lưu và job dọn file.
+
+Sau khi chuyển:
+- Các file `images-<yyyy-MM>.zip` đã có trên Google Drive chứa đường dẫn cũ. Xoá chúng trong thư mục `Ảnh` rồi bấm
+  "Sao lưu lên Drive ngay" để tạo lại.
+- Nội dung lưu từ một tab soạn thảo mở trước khi chuyển vẫn ghi đường dẫn cũ. Ảnh vẫn hiển thị (object cũ còn) và
+  vẫn được tính là đang dùng; chạy lại `apply` để sửa chuỗi đó.
+- Object cũ (`files/<yyyy-MM-dd>/...`) chỉ xoá sau vài tháng, khi chạy thử báo `files=0`, `rewritten={}` và
+  `leftovers={}`. Sau khi xoá object cũ thì không còn `revert` được nữa.
 
 ## 7. Rollback
 - **Code trên Heroku:** `heroku releases` → `heroku rollback v<N>` (quay về release trước, giữ config vars).
