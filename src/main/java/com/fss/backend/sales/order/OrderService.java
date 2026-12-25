@@ -4,16 +4,22 @@ import com.fss.backend.notification.TelegramNotifier;
 import com.fss.backend.promotion.coupon.Coupon;
 import com.fss.backend.promotion.coupon.CouponService;
 import com.fss.backend.catalog.sku.SkuForOrder;
+import com.fss.backend.common.ApiException;
 import com.fss.backend.common.ErrorCode;
 import com.fss.backend.common.PageResult;
 import com.fss.backend.shared.ecommerce.EcommerceSupport;
 import com.fss.backend.shared.mongo.MongoTransactionRunner;
 import com.fss.backend.shared.mongo.MongoValues;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -24,15 +30,22 @@ import java.util.UUID;
 
 @Service
 public class OrderService {
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
+
     private final OrderRepository repository;
     private final CouponService couponService;
     private final EcommerceSupport support;
     private final MongoTransactionRunner transactions;
     private final TelegramNotifier notifier;
+    private final OrderRateLimiter rateLimiter;
+    private final int maxOrdersPerPhonePerDay;
 
     public OrderService(OrderRepository repository, CouponService couponService, EcommerceSupport support,
-                        MongoTransactionRunner transactions, TelegramNotifier notifier) {
+                        MongoTransactionRunner transactions, TelegramNotifier notifier, OrderRateLimiter rateLimiter,
+                        @Value("${app.orders.max-per-phone-per-day:3}") int maxOrdersPerPhonePerDay) {
         this.notifier = notifier;
+        this.rateLimiter = rateLimiter;
+        this.maxOrdersPerPhonePerDay = maxOrdersPerPhonePerDay;
         this.repository = repository;
         this.couponService = couponService;
         this.support = support;
@@ -49,14 +62,41 @@ public class OrderService {
      *       retries the whole transaction, which then sees the new stock.</li>
      * </ul>
      */
-    public OrderDetail createOrder(CreateOrderRequest request) {
-        OrderDetail created = transactions.inTransaction(() -> createOrderInTransaction(request));
+    public OrderDetail createOrder(CreateOrderRequest request, String clientAddress) {
+        String phone = OrderInputs.phone(request.customerPhone());
+        requireWithinOrderLimits(phone, clientAddress);
+        OrderDetail created;
+        try {
+            created = transactions.inTransaction(() -> createOrderInTransaction(request, phone));
+        } catch (RuntimeException ex) {
+            // Out of stock, invalid coupon, ...: no order was placed, so it does not count.
+            rateLimiter.release(clientAddress);
+            throw ex;
+        }
         // Only after the commit: an aborted or retried attempt must not announce an order.
         notifier.orderCreated(created);
         return created;
     }
 
-    private OrderDetail createOrderInTransaction(CreateOrderRequest request) {
+    /** Junk orders usually arrive in bursts from one address or reuse one phone number. */
+    private void requireWithinOrderLimits(String phone, String clientAddress) {
+        if (maxOrdersPerPhonePerDay > 0
+                && repository.countOrdersByPhoneSince(phone, Instant.now().minus(Duration.ofDays(1))) >= maxOrdersPerPhonePerDay) {
+            log.warn("Order refused: phone limit reached phone=***{} address={}", phone.substring(phone.length() - 3), clientAddress);
+            throw tooManyOrders();
+        }
+        if (!rateLimiter.tryAcquire(clientAddress)) {
+            log.warn("Order refused: address limit reached address={}", clientAddress);
+            throw tooManyOrders();
+        }
+    }
+
+    private static ApiException tooManyOrders() {
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, ErrorCode.TOO_MANY_ORDERS,
+                "Bạn đã đặt nhiều đơn trong thời gian ngắn. Vui lòng thử lại sau hoặc liên hệ trực tiếp với shop.");
+    }
+
+    private OrderDetail createOrderInTransaction(CreateOrderRequest request, String phone) {
         BigDecimal subtotal = BigDecimal.ZERO.setScale(2);
         List<OrderDocument.Item> items = new ArrayList<>();
         Instant now = Instant.now();
@@ -94,8 +134,9 @@ public class OrderService {
 
         List<OrderDocument.History> history = List.of(new OrderDocument.History(UUID.randomUUID(), null, "PENDING",
                 "Order created", support.adminId(), now));
-        repository.insertOrder(new OrderDocument(orderId, orderCode, request.customerName(), request.customerPhone(),
-                request.customerEmail(), request.shippingAddress(), request.note(), "PENDING",
+        repository.insertOrder(new OrderDocument(orderId, orderCode, request.customerName().trim(), phone,
+                OrderInputs.optional(request.customerEmail()), OrderInputs.optional(request.contactLink()),
+                request.shippingAddress().trim(), OrderInputs.optional(request.note()), "PENDING",
                 coupon == null ? null : coupon.id(), request.customerId(), request.paymentMethod(), "UNPAID", null,
                 request.shippingMethod(), "PENDING", null, null, subtotal, discount, shipping, total,
                 items, history, now, now, false, null));

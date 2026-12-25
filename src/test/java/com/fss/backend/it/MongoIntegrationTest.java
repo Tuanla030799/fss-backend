@@ -29,7 +29,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "app.storage.provider=local",
         "app.upload-dir=build/tmp/it-uploads",
         "app.file-cleanup.initial-delay-ms=3600000",
-        "app.auth.allow-public-admin-registration=false"
+        "app.auth.allow-public-admin-registration=false",
+        // Many tests place orders from one address with one phone number; OrderLimitsIntegrationTest turns these on.
+        "app.orders.max-per-ip-per-hour=0",
+        "app.orders.max-per-phone-per-day=0"
 })
 @AutoConfigureMockMvc
 public abstract class MongoIntegrationTest {

@@ -21,6 +21,7 @@ final class TelegramMessages {
     private static final int MAX_ITEMS = 15;
     private static final int MAX_ITEM_NAME_LENGTH = 90;
     private static final int MAX_SHORT_FIELD_LENGTH = 100;
+    private static final int MAX_CONTACT_LENGTH = 200;
     private static final int MAX_DETAIL_LENGTH = 300;
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -38,6 +39,7 @@ final class TelegramMessages {
         line(text, "Khách", order.customerName(), MAX_SHORT_FIELD_LENGTH);
         line(text, "SĐT", order.customerPhone(), MAX_SHORT_FIELD_LENGTH);
         line(text, "Email", order.customerEmail(), MAX_SHORT_FIELD_LENGTH);
+        line(text, "Liên hệ", order.contactLink(), MAX_CONTACT_LENGTH);
         line(text, "Địa chỉ", order.shippingAddress(), MAX_DETAIL_LENGTH);
         line(text, "Ghi chú", order.note(), MAX_DETAIL_LENGTH);
 

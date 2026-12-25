@@ -71,6 +71,7 @@ in-process (định dạng request), chưa kiểm tra với bucket R2 thật.
 | `APP_FILE_CLEANUP_INACTIVE_TTL` | | Thời gian giữ file chưa dùng trước khi xóa (mặc định `PT24H`) |
 | `GA4_PROPERTY_ID`, `GA4_SERVICE_ACCOUNT_JSON` | | Thống kê truy cập từ Google Analytics 4 (Property ID dạng số; key JSON của service account, JSON thô hoặc base64). Để trống = tắt. Các bước tạo: [docs/API.md](docs/API.md) mục 15 |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | Báo đơn hàng mới và lỗi vào nhóm Telegram. Để trống = tắt. Thiết lập bằng `python3 scripts/telegram-setup.py`, xem [tài liệu deploy](docs/deploy-heroku-mongodb-r2.md) mục 4 |
+| `ORDER_MAX_PER_IP_PER_HOUR`, `ORDER_MAX_PER_PHONE_PER_DAY` | | Chống đơn ảo: số đơn tối đa mỗi IP trong 1 giờ (mặc định 5) và mỗi số điện thoại trong 24 giờ (mặc định 3). `0` = tắt |
 | `APP_IMAGE_MAX_CONCURRENT` | | Số ảnh xử lý đồng thời (mặc định 2) |
 | `APP_IMAGE_MAX_PIXELS` | | Giới hạn tổng pixel trước khi decode (mặc định 40 000 000) |
 | `APP_IMAGE_JPEG_QUALITY` | | Chất lượng nén JPEG (mặc định 0.85) |

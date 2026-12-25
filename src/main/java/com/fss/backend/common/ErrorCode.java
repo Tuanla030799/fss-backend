@@ -74,6 +74,8 @@ public enum ErrorCode {
     ORDER_NOT_FOUND,
     SKU_UNAVAILABLE,
     OUT_OF_STOCK,
+    INVALID_PHONE,
+    TOO_MANY_ORDERS,
 
     // Coupons
     COUPON_NOT_FOUND,

@@ -78,6 +78,11 @@ public class OrderRepository {
         return mongo.find(query, OrderDocument.class).stream().map(OrderRepository::toOrder).toList();
     }
 
+    /** Deleted orders count too: clearing out junk orders must not hand their sender a fresh allowance. */
+    public long countOrdersByPhoneSince(String phone, Instant since) {
+        return mongo.count(Query.query(Criteria.where("customerPhone").is(phone).and("createdAt").gte(since)), OrderDocument.class);
+    }
+
     public long countOrders(String status, String keyword) {
         return mongo.count(Query.query(filter(status, keyword)), OrderDocument.class);
     }
@@ -132,6 +137,7 @@ public class OrderRepository {
 
     static Order toOrder(OrderDocument doc) {
         return new Order(doc.id(), doc.orderCode(), doc.customerName(), doc.customerPhone(), doc.customerEmail(),
+                doc.contactLink(),
                 doc.shippingAddress(), doc.note(), doc.status(), doc.couponId(), doc.customerId(), doc.paymentMethod(),
                 doc.paymentStatus(), odt(doc.paidAt()), doc.shippingMethod(), doc.shippingStatus(), doc.trackingCode(),
                 doc.internalNote(), doc.subtotalAmount(), doc.discountAmount(), doc.shippingFee(), doc.totalAmount(),

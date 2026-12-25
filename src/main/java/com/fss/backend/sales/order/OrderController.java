@@ -1,7 +1,9 @@
 package com.fss.backend.sales.order;
 
 import com.fss.backend.common.ApiResponse;
+import com.fss.backend.common.ClientAddress;
 import com.fss.backend.common.PageResult;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -20,8 +22,8 @@ public class OrderController {
     }
 
     @PostMapping("/orders")
-    public ApiResponse<OrderDetail> createOrder(@Valid @RequestBody CreateOrderRequest body) {
-        return ApiResponse.ok("Created", service.createOrder(body));
+    public ApiResponse<OrderDetail> createOrder(@Valid @RequestBody CreateOrderRequest body, HttpServletRequest request) {
+        return ApiResponse.ok("Created", service.createOrder(body, ClientAddress.of(request)));
     }
 
     @GetMapping("/admin/orders")

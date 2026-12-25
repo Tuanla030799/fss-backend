@@ -96,7 +96,7 @@ class TelegramNotificationIntegrationTest extends MongoIntegrationTest {
 
         String orderText = next().get("text").asText();
         assertTrue(orderText.startsWith("🛒 Đơn hàng mới " + orderCode + "\n"), orderText);
-        assertTrue(orderText.contains("Khách: Người Mua\nSĐT: 0911111111\nĐịa chỉ: 12 Lê Lợi\n"), orderText);
+        assertTrue(orderText.contains("Khách: Người Mua\nSĐT: 0912345678\nLiên hệ: zalo 0912345678\nĐịa chỉ: 12 Lê Lợi\n"), orderText);
         assertTrue(orderText.contains(" × 1 = 1.250.000 ₫\n"), orderText);
         assertTrue(orderText.endsWith("Tổng cộng: 1.250.000 ₫"), orderText);
 
@@ -131,7 +131,7 @@ class TelegramNotificationIntegrationTest extends MongoIntegrationTest {
     }
 
     private static Map<String, Object> order(String skuId) {
-        return Map.of("customerName", "Người Mua", "customerPhone", "0911111111", "shippingAddress", "12 Lê Lợi",
+        return Map.of("customerName", "Người Mua", "customerPhone", "+84 91 234 5678", "contactLink", " zalo 0912345678 ", "shippingAddress", "12 Lê Lợi",
                 "items", List.of(Map.of("skuId", skuId, "quantity", 1)));
     }
 }

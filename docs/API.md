@@ -37,7 +37,7 @@ Lỗi:
 | 403 | `ACCESS_DENIED`, `BACKUP_TICKET_INVALID` |
 | 404 | Tài nguyên ở **path** không tồn tại hoặc đã xoá: `/products/{slug}`, `/blogs/{slug}`, `/collections/{slug}`, `/pages/{key}`, `/admin/.../{id}`. Dùng để hiển thị trang 404. |
 | 409 | Trùng giá trị duy nhất (`SLUG_ALREADY_EXISTS`, `SKU_CODE_ALREADY_EXISTS`, `EMAIL_ALREADY_EXISTS`, `PHONE_ALREADY_EXISTS`...) hoặc ghi đồng thời (`CONCURRENT_UPDATE`, có thể thử lại). Đang có lượt sao lưu khác: `BACKUP_IN_PROGRESS`. |
-| 413 / 415 / 429 / 503 | `FILE_TOO_LARGE`/`PAYLOAD_TOO_LARGE`, `FILE_TYPE_NOT_SUPPORTED`/`UNSUPPORTED_MEDIA_TYPE`, `LOG_STREAM_LIMIT_REACHED`, `STORAGE_UNAVAILABLE`/`SERVER_BUSY`/`ANALYTICS_UNAVAILABLE`. |
+| 413 / 415 / 429 / 503 | `FILE_TOO_LARGE`/`PAYLOAD_TOO_LARGE`, `FILE_TYPE_NOT_SUPPORTED`/`UNSUPPORTED_MEDIA_TYPE`, `LOG_STREAM_LIMIT_REACHED`/`TOO_MANY_ORDERS`, `STORAGE_UNAVAILABLE`/`SERVER_BUSY`/`ANALYTICS_UNAVAILABLE`. |
 | 500 | `INTERNAL_ERROR` |
 
 ## 3. Danh mục mã lỗi
@@ -51,13 +51,14 @@ Nguồn: `src/main/java/com/fss/backend/common/ErrorCode.java`.
 | Catalog | `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `SKU_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `BRAND_NOT_FOUND`, `SIZE_NOT_FOUND`, `SIZE_INACTIVE`, `DEFAULT_SIZE_NOT_CONFIGURED`, `COLOR_NOT_FOUND`, `COLOR_INACTIVE`, `SLUG_ALREADY_EXISTS`, `SKU_CODE_ALREADY_EXISTS`, `SIZE_ALREADY_EXISTS`, `COLOR_ALREADY_EXISTS` |
 | Nội dung | `BLOG_POST_NOT_FOUND`, `COLLECTION_NOT_FOUND`, `BANNER_NOT_FOUND`, `SITE_PAGE_NOT_FOUND`, `FAQ_NOT_FOUND`, `CUSTOMER_FEEDBACK_NOT_FOUND` |
 | File | `FILE_NOT_FOUND`, `FILE_UNAVAILABLE`, `FILE_EMPTY`, `FILE_TYPE_NOT_SUPPORTED`, `FILE_TOO_LARGE`, `IMAGE_TOO_LARGE`, `IMAGE_CORRUPTED`, `STORAGE_UNAVAILABLE`, `SERVER_BUSY` |
-| Khách hàng, đơn hàng | `CUSTOMER_NOT_FOUND`, `PHONE_ALREADY_EXISTS`, `ORDER_NOT_FOUND`, `SKU_UNAVAILABLE`, `OUT_OF_STOCK` |
+| Khách hàng, đơn hàng | `CUSTOMER_NOT_FOUND`, `PHONE_ALREADY_EXISTS`, `ORDER_NOT_FOUND`, `SKU_UNAVAILABLE`, `OUT_OF_STOCK`, `INVALID_PHONE`, `TOO_MANY_ORDERS` |
 | Mã giảm giá | `COUPON_NOT_FOUND`, `COUPON_INVALID`, `COUPON_NOT_STARTED`, `COUPON_EXPIRED`, `COUPON_USAGE_LIMIT_REACHED`, `COUPON_MIN_SUBTOTAL`, `COUPON_CODE_ALREADY_EXISTS` |
 | Công cụ admin | `LOG_STREAM_LIMIT_REACHED`, `ANALYTICS_UNAVAILABLE`, `BACKUP_IN_PROGRESS`, `BACKUP_TICKET_INVALID` |
 
 Các mã cho khách đã có message tiếng Việt, FE có thể hiển thị luôn:
 - `OUT_OF_STOCK`: `Sản phẩm "<tên>" không đủ số lượng trong kho.`
 - `SKU_UNAVAILABLE`: sản phẩm trong giỏ không còn bán.
+- `INVALID_PHONE`, `TOO_MANY_ORDERS` khi đặt hàng (xem mục 7).
 - Các mã `COUPON_*`.
 
 ## 4. Danh sách
@@ -160,7 +161,8 @@ Không dùng được:
 ## 7. Đặt hàng: `POST /orders`
 
 ```json
-{ "customerName": "…", "customerPhone": "…", "shippingAddress": "…", "note": "…",
+{ "customerName": "…", "customerPhone": "0901234567", "customerEmail": "…",
+  "contactLink": "https://facebook.com/…", "shippingAddress": "…", "note": "…",
   "couponCode": "SALE10", "shippingFee": 30000,
   "items": [ { "skuId": "…", "quantity": 2 } ] }
 ```
@@ -176,6 +178,20 @@ Server tự tính lại đơn giá (giá sale nếu có), tạm tính, giảm gi
 - Ghi đồng thời bị xung đột trả 409 `CONCURRENT_UPDATE`.
 
 `shippingFee` hiện vẫn lấy từ request.
+
+Kiểm tra thông tin khách:
+- `customerPhone` phải là số di động Việt Nam (đầu 03, 05, 07, 08, 09; nhận cả `+84…`, `84…` và số có dấu cách, chấm, gạch). Sai trả 400 `INVALID_PHONE`. Số được lưu và trả về ở dạng 10 chữ số bắt đầu bằng `0`.
+- `contactLink` không bắt buộc: link Facebook, số Zalo hoặc cách liên hệ khác, tối đa 300 ký tự. Trả về trong `data.order.contactLink` (`null` khi trống).
+- Giới hạn độ dài: `customerName` 100, `customerEmail` 254, `shippingAddress` 500, `note` 1000, tối đa 50 dòng `items`. Vượt quá trả 400 `VALIDATION_ERROR`.
+
+Chống đơn ảo: vượt một trong hai giới hạn dưới đây trả 429 `TOO_MANY_ORDERS`, không tạo đơn và không trừ kho. Đơn bị từ chối vì lý do khác (hết hàng, mã giảm giá sai) không bị tính.
+
+| Giới hạn | Env | Mặc định |
+|---|---|---|
+| Số đơn mỗi địa chỉ IP trong 1 giờ | `ORDER_MAX_PER_IP_PER_HOUR` | 5 |
+| Số đơn mỗi số điện thoại trong 24 giờ (tính cả đơn đã xoá) | `ORDER_MAX_PER_PHONE_PER_DAY` | 3 |
+
+Đặt `0` để tắt một giới hạn. Giới hạn theo IP nằm trong bộ nhớ nên được đặt lại khi backend khởi động lại.
 
 ## 8. Đăng nhập admin và refresh token
 

@@ -61,7 +61,7 @@
 ```json
 {
   "customerName": "Nguyen Van A",
-  "customerPhone": "0900000000",
+  "customerPhone": "0901234567",
   "customerEmail": "a@example.com",
   "shippingAddress": "Ha Noi",
   "note": "Call before delivery",

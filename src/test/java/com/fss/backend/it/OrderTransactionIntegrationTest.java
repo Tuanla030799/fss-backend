@@ -80,7 +80,7 @@ class OrderTransactionIntegrationTest extends MongoIntegrationTest {
         Fixture fixture = fixture(10, 10);
         String code = createCoupon(10);
         MvcResult result = mvc.perform(jsonBody(post("/api/orders"), Map.of(
-                "customerName", "Nguyễn Văn A", "customerPhone", "0900000000", "shippingAddress", "HN",
+                "customerName", "Nguyễn Văn A", "customerPhone", "0901234567", "shippingAddress", "HN",
                 "couponCode", code.toLowerCase(), "shippingFee", "30000",
                 "items", List.of(item(fixture.skuA, 3))))).andExpect(status().isOk()).andReturn();
         JsonNode data = body(result).get("data");
@@ -161,7 +161,7 @@ class OrderTransactionIntegrationTest extends MongoIntegrationTest {
     }
 
     private static Map<String, Object> order(List<Map<String, Object>> items, String coupon) {
-        Map<String, Object> body = new java.util.HashMap<>(Map.of("customerName", "Buyer", "customerPhone", "0911111111",
+        Map<String, Object> body = new java.util.HashMap<>(Map.of("customerName", "Buyer", "customerPhone", "0912345678",
                 "shippingAddress", "HCM", "items", items));
         if (coupon != null) body.put("couponCode", coupon);
         return body;

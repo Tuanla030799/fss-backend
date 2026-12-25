@@ -14,6 +14,7 @@ import java.util.UUID;
  */
 @Document(OrderDocument.COLLECTION)
 public record OrderDocument(@Id UUID id, String orderCode, String customerName, String customerPhone, String customerEmail,
+                            String contactLink,
                             String shippingAddress, String note, String status, UUID couponId, UUID customerId,
                             String paymentMethod, String paymentStatus, Instant paidAt, String shippingMethod,
                             String shippingStatus, String trackingCode, String internalNote,

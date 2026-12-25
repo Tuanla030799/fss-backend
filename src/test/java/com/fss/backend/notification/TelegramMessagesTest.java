@@ -22,7 +22,7 @@ class TelegramMessagesTest {
 
     @Test
     void newOrderListsCustomerItemsAndTotals() {
-        String text = TelegramMessages.newOrder(new OrderDetail(order("  giao giờ hành chính ", "250000.00", "30000.00"), List.of(
+        String text = TelegramMessages.newOrder(new OrderDetail(order("  giao giờ hành chính ", " fb.com/nguyenvana ", "250000.00", "30000.00"), List.of(
                 item("Giày Chạy Bộ", "Đen", "42", 2, "2500000.00"),
                 item("Dép Lê", null, "DEFAULT", 1, "300000.50"))), ZONE);
 
@@ -32,6 +32,7 @@ class TelegramMessagesTest {
 
                 Khách: Nguyễn Văn A
                 SĐT: 0911111111
+                Liên hệ: fb.com/nguyenvana
                 Địa chỉ: 12 Lê Lợi, Q1
                 Ghi chú: giao giờ hành chính
 
@@ -47,11 +48,12 @@ class TelegramMessagesTest {
 
     @Test
     void newOrderWithoutDiscountOrShippingShowsOnlyTheTotal() {
-        String text = TelegramMessages.newOrder(new OrderDetail(order(null, "0.00", "0.00"),
+        String text = TelegramMessages.newOrder(new OrderDetail(order(null, null, "0.00", "0.00"),
                 List.of(item("Giày", "Trắng", "40", 1, "2800000.50"))), ZONE);
         assertFalse(text.contains("Tạm tính"));
         assertFalse(text.contains("Ghi chú"));
         assertFalse(text.contains("Email"));
+        assertFalse(text.contains("Liên hệ"));
         assertTrue(text.endsWith("Tổng cộng: 2.580.000,5 ₫"));
     }
 
@@ -59,7 +61,7 @@ class TelegramMessagesTest {
     void hugeOrderStaysWithinTheTelegramLimit() {
         List<OrderItem> items = new ArrayList<>();
         for (int i = 0; i < 500; i++) items.add(item("Giày ".repeat(60) + i, "Đen", "42", 1, "1000.00"));
-        Order longest = new Order(UUID.randomUUID(), "SHOE-1", "n".repeat(5000), "0".repeat(5000), "e".repeat(5000),
+        Order longest = new Order(UUID.randomUUID(), "SHOE-1", "n".repeat(5000), "0".repeat(5000), "e".repeat(5000), "c".repeat(5000),
                 "a".repeat(5000), "x".repeat(5000), "PENDING", null, null, null, "UNPAID", null, null, "PENDING", null, null,
                 new BigDecimal("999999999999.99"), new BigDecimal("999999999999.99"), new BigDecimal("999999999999.99"),
                 new BigDecimal("999999999999.99"), OffsetDateTime.parse("2026-12-25T12:30:00Z"));
@@ -93,8 +95,8 @@ class TelegramMessagesTest {
                 null, event.frames()).key(), "details of one occurrence are not part of the key");
     }
 
-    private static Order order(String note, String discount, String shipping) {
-        return new Order(UUID.randomUUID(), "SHOE-1", "Nguyễn Văn A", "0911111111", " ", "12 Lê Lợi, Q1", note, "PENDING",
+    private static Order order(String note, String contact, String discount, String shipping) {
+        return new Order(UUID.randomUUID(), "SHOE-1", "Nguyễn Văn A", "0911111111", " ", contact, "12 Lê Lợi, Q1", note, "PENDING",
                 null, null, null, "UNPAID", null, null, "PENDING", null, null, new BigDecimal("2800000.50"),
                 new BigDecimal(discount), new BigDecimal(shipping), new BigDecimal("2580000.50"),
                 OffsetDateTime.parse("2026-12-25T12:30:00Z"));
