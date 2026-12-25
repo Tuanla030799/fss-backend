@@ -1,5 +1,6 @@
 package com.fss.backend.sales.order;
 
+import com.fss.backend.notification.TelegramNotifier;
 import com.fss.backend.promotion.coupon.Coupon;
 import com.fss.backend.promotion.coupon.CouponService;
 import com.fss.backend.catalog.sku.SkuForOrder;
@@ -27,9 +28,11 @@ public class OrderService {
     private final CouponService couponService;
     private final EcommerceSupport support;
     private final MongoTransactionRunner transactions;
+    private final TelegramNotifier notifier;
 
     public OrderService(OrderRepository repository, CouponService couponService, EcommerceSupport support,
-                        MongoTransactionRunner transactions) {
+                        MongoTransactionRunner transactions, TelegramNotifier notifier) {
+        this.notifier = notifier;
         this.repository = repository;
         this.couponService = couponService;
         this.support = support;
@@ -47,7 +50,10 @@ public class OrderService {
      * </ul>
      */
     public OrderDetail createOrder(CreateOrderRequest request) {
-        return transactions.inTransaction(() -> createOrderInTransaction(request));
+        OrderDetail created = transactions.inTransaction(() -> createOrderInTransaction(request));
+        // Only after the commit: an aborted or retried attempt must not announce an order.
+        notifier.orderCreated(created);
+        return created;
     }
 
     private OrderDetail createOrderInTransaction(CreateOrderRequest request) {

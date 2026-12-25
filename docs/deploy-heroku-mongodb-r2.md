@@ -170,6 +170,26 @@ Profile `heroku` tự chặn: thiếu `MONGODB_URI`/`APP_JWT_SECRET`/`APP_CORS_A
 < 64 ký tự, `STORAGE_PROVIDER=local`, CORS `*`, MongoDB standalone (không transaction). Đăng ký admin công khai bị tắt.
 Ứng dụng không chạy migration dữ liệu khi boot (chỉ tạo index và seed master data khi collection rỗng).
 
+### Thông báo Telegram (tuỳ chọn)
+Backend báo vào một nhóm Telegram khi có **đơn hàng mới** và khi có **lỗi** (mọi dòng log mức `ERROR`). Tắt khi thiếu
+`TELEGRAM_BOT_TOKEN` hoặc `TELEGRAM_CHAT_ID`.
+
+1. Trong Telegram, nhắn [@BotFather](https://t.me/BotFather) lệnh `/newbot` để tạo bot và nhận token. Dùng một bot riêng
+   cho việc này; token là bí mật, không commit, không gửi cho người khác.
+2. Tạo nhóm nhận thông báo và thêm bot vào nhóm (không cần cho bot làm quản trị viên).
+3. Chạy `python3 scripts/telegram-setup.py`: dán token (nhập ẩn), script tìm mã nhóm, gửi một tin thử vào nhóm rồi hỏi có
+   lưu hai biến lên Heroku không (app khởi động lại một lần).
+
+- Tin được gửi nền, sau khi đơn đã lưu xong: Telegram chậm hay lỗi không ảnh hưởng việc đặt hàng. Gửi hỏng thì thử lại
+  tối đa 3 lần rồi bỏ, ghi một dòng `WARN` (`Telegram notification not delivered: ...`).
+- Cùng một lỗi chỉ báo một lần mỗi 10 phút (tin sau ghi số lần lặp lại), tất cả lỗi tối đa 20 tin mỗi giờ. Khách ngắt
+  kết nối giữa chừng không tính là lỗi.
+- Ai ở trong nhóm cũng đọc được tên, số điện thoại và địa chỉ của khách: chỉ thêm người cần biết.
+- Khi app sập hẳn hoặc không khởi động được thì không còn gì để gửi tin. Muốn biết cả trường hợp đó, dùng thêm một dịch vụ
+  theo dõi bên ngoài gọi `GET /api/health` (ví dụ UptimeRobot).
+- Đổi nhóm: chạy lại script. Nếu Telegram nâng nhóm thành supergroup, mã nhóm đổi; backend tự dùng mã mới đến lần khởi
+  động lại và ghi `WARN` kèm giá trị cần đặt cho `TELEGRAM_CHAT_ID`.
+
 ## 5. Smoke test sau deploy
 1. Đăng nhập admin, lấy access token.
 2. `POST /api/admin/files/upload` một ảnh JPEG từ điện thoại → response có `fileId` (UUID) và `url` trên domain R2;
